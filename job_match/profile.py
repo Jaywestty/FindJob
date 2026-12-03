@@ -35,6 +35,10 @@ def load_profile(path: str | Path) -> MatchProfile:
         import yaml
     except ImportError as exc:
         raise RuntimeError("profile.yaml needs PyYAML (uv sync)") from exc
+    if not Path(path).exists():
+        raise FileNotFoundError(
+            f"No profile at {path}. Create one from your CV first:  "
+            "uv run onboard.py path/to/cv.pdf")
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"Profile {path} must be a mapping at the top level")
