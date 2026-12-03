@@ -1,17 +1,22 @@
 # JobTool
 
-A personal, local-first job-hunting engine. It pulls postings from 20+ boards
-across Nigeria, Europe, the Gulf and global-remote, keeps only the roles you
-actually want, scores each one against your resume profile with embeddings
-plus rule adjustments, and exposes everything through a local REST API you
-can drive from any UI.
+A personal, local-first job-hunting engine. Give it your CV and it pulls
+postings from 20+ boards (LinkedIn/Indeed/Glassdoor for your locations, ATS
+boards, remote-job APIs, plus country-specific boards), keeps only the roles
+you actually want, scores each one against your CV with embeddings plus
+rule adjustments, and exposes everything through a local REST API you can
+drive from any UI.
 
 - **Single-user, localhost-only, SQLite-backed.** No auth, no server
   deployment, no third-party backend — that is a deliberate design, not an
   oversight.
 - **Config over code.** Sources, filters, location groups, boost/penalty
-  weights and retention all live in `config.yaml` / `profile.yaml`. Most
-  behaviour changes never touch Python.
+  weights and retention all live in YAML. Most behaviour changes never
+  touch Python.
+- **Set up from your CV.** `onboard.py` (or the API's `/profile` endpoints)
+  reads your CV locally and generates your personal settings: roles,
+  skills, seniority, locations, remote eligibility and languages. No
+  hand-editing needed to get started.
 
 ---
 
@@ -66,6 +71,7 @@ locations           │  ATS boards: Greenhouse, Lever, Ashby (slug based)
 
 | Path | What it is |
 | --- | --- |
+| `onboard.py` | **Setup:** CV → your `profile.yaml` + `config.local.yaml` |
 | `ingest.py` | CLI entry point: runs every source, filters, writes SQLite |
 | `score.py` | CLI: score (or re-score) jobs against `profile.yaml` |
 | `run_daily.py` | Daily orchestrator: ingest → rescore → alert → purge |
@@ -74,8 +80,12 @@ locations           │  ATS boards: Greenhouse, Lever, Ashby (slug based)
 | `api.py` | FastAPI app — the database contract for all clients |
 | `board.py` | **Legacy** Streamlit UI (see the frontend section) |
 | `.streamlit/` | Legacy Streamlit theme |
-| `config.yaml` | Sources, locations, filters, gates, retention |
-| `profile.yaml` | Resume profile text + scoring weights |
+| `config.yaml` | Shared: sources, crawler policy, language patterns, retention |
+| `config.local.yaml` | **Personal, gitignored, generated:** search terms, locations, roles, seniority, remote scope |
+| `profile.yaml` | **Personal, gitignored, generated:** CV-derived profile text + scoring weights |
+| `profile.example.yaml` | Documented example of `profile.yaml` |
+| `job_profile/` | CV reading (PDF/DOCX/TXT), analysis, proposal → files |
+| `docs/FRONTEND_PLAN.md` | Plan for the web app replacing the Streamlit board |
 | `job_ingest/` | Ingestion package: config, DB, dedup, filters, gates, tracking, crawl layer |
 | `job_ingest/sources/` | One module per job source |
 | `job_match/` | Matching package: embeddings, profile, rules, scoring, score store |
@@ -90,11 +100,15 @@ Requirements: **Python 3.12** and [uv](https://docs.astral.sh/uv/).
 # 1. install locked dependencies into an isolated .venv
 uv sync
 
-# 2. run a full ingest (creates jobs.db automatically on first run)
-uv run ingest.py
+# 2. set up from your CV (PDF, DOCX, TXT or MD; read locally, never uploaded)
+uv run onboard.py path/to/cv.pdf --location "Lagos, Nigeria"
+#    optional: --target-location "Berlin, Germany" (repeatable, relocation)
+#              --years 4  --roles "Backend Engineer, Data Engineer"
+#              --no-remote  --yes
 
-# 3. score everything against your profile
-uv run score.py
+# 3. fetch, filter and score jobs (creates jobs.db on first run;
+#    the embedding model downloads once on the first scoring run)
+uv run run_daily.py
 
 # 4. start the local API (never expose this beyond localhost)
 uv run uvicorn api:app --host 127.0.0.1 --port 8000
@@ -102,6 +116,22 @@ uv run uvicorn api:app --host 127.0.0.1 --port 8000
 # 5. open the legacy UI while the API is running
 uv run streamlit run board.py
 ```
+
+`onboard.py` prints what it found and asks before saving. It writes two
+gitignored files:
+
+- `profile.yaml`: your CV text (contact details removed), target roles and
+  boost keywords, used to score each job.
+- `config.local.yaml`: search terms, locations (with the JobSpy sites that
+  work in each country), the role families to keep, a seniority filter
+  matching your years of experience, remote-eligibility rules relative to
+  where you live, which foreign-language requirements to drop (the ones
+  you don't speak), and country-specific boards (Jobberman/MyJobMag for
+  Nigeria, NordicTechJobs/EnglishJobs for Sweden).
+
+Re-run `onboard.py` at any time (the previous files are kept as `*.bak`),
+or edit either file by hand. After profile changes, run
+`uv run score.py --rescore`.
 
 Interactive API docs are served by FastAPI itself at
 `http://127.0.0.1:8000/docs` (Swagger) and `/openapi.json`.
@@ -132,7 +162,13 @@ Scheduler / cron as you like.
 
 ## Configuration
 
-### `config.yaml` (ingestion behaviour)
+### `config.yaml` + `config.local.yaml` (ingestion behaviour)
+
+`config.yaml` is shared and committed. `config.local.yaml` (generated by
+onboarding, gitignored) is deep-merged over it: mappings merge key by key
+and lists replace. Any key below can be set in either file. Without
+personal `search_terms` / `role_categories`, ingest stops and tells you
+to run `onboard.py`.
 
 | Key | What it controls |
 | --- | --- |
@@ -143,8 +179,8 @@ Scheduler / cron as you like.
 | `crawler` | Shared polite-crawler policy: robots.txt crawl-delay honouring, per-run detail-fetch cap (150), User-Agent |
 | `strict_filtering`, `role_categories` | Pre-insert relevance gate (currently `ai_ml` and `backend` families) |
 | `seniority_filter` | Rejects senior/staff/principal/lead/… titles and interns; `max_years_experience: 5` |
-| `language_gate` | Rejects jobs requiring German/Swedish/Dutch/French fluency; min share of English stopwords in the description |
-| `remote_scope` | Classifies remote postings as `worldwide` / `restricted` from the point of view of Lagos, Nigeria |
+| `language_gate` | `languages` holds requirement patterns per language; `block_languages` picks which apply (onboarding drops the ones you speak); min share of English stopwords in the description |
+| `remote_scope` | Classifies remote postings as `worldwide` / `restricted` from the point of view of where you live (generated per country) |
 | `retention_days` | Daily purge deletes unapplied rows older than this (applied rows are **never** deleted) |
 | `db_path` | SQLite file location (`jobs.db`) |
 
@@ -155,7 +191,7 @@ Scheduler / cron as you like.
 - `target_roles`, `boost_keywords` — rule boosts layered on top.
 - Boost/penalty weights — `title_boost`, `keyword_boost`, experience
   penalty for posts demanding > 5 years, onsite-location penalty outside
-  `home_location` ("Lagos"), remote-scope adjustments, optional
+  `home_location` (your city), remote-scope adjustments, optional
   visa/relocation block.
 - `embedding_model` — fastembed model id (`BAAI/bge-small-en-v1.5`).
 
@@ -183,8 +219,16 @@ that to know when they finish.
 | `GET` | `/stats/summary` | Dashboard payload (funnel, timeline, score bins) |
 | `POST` | `/ingest` | Run ingestion in background (`202`; `409` if already running) |
 | `POST` | `/rescore?only_unscored=` | Re-score in background (`202`; `409`) |
+| `GET` | `/profile` | `{configured, proposal, options}`, `configured=false` → onboarding |
+| `POST` | `/profile/cv` | Multipart CV upload (`file`, `location`, `target_locations`) → proposal to review; nothing saved |
+| `PUT` | `/profile?rescore=true` | Save a reviewed proposal; rescore all jobs in background |
 
 ### `GET /jobs?min_score=&source=&region=&applied=&date_from=&date_to=&limit=&offset=`
+
+`source` and `region` are repeatable for multi-select
+(`?source=lever:acme&source=remoteok`). `date_from` / `date_to` are
+`YYYY-MM-DD` (`422` otherwise) and compare the posting's calendar day;
+jobs without a known posting date are excluded when either is set.
 
 ```json
 {
@@ -213,13 +257,14 @@ that to know when they finish.
 }
 ```
 
-- `id` is the SQLite `rowid` — use it for `/jobs/{id}` and `PATCH`.
+- `id` is a stable `INTEGER PRIMARY KEY AUTOINCREMENT`: never reused after
+  purges, so it is safe to keep in links/bookmarks.
 - `region` values: `nigeria` | `europe` | `gulf` | `global` | `nordics` |
   `other` (derived from the location string when the row has none stored).
 - `remote_scope`: `worldwide` | `restricted` | `null`.
 - `match_percentage` is `null` until scored; `salary_min/max` are often null;
-  `posted_date` is best-effort ISO and may be a raw text value from a
-  quirky source — render defensively.
+  `posted_date` is ISO-8601 UTC or `null` when the source gave no usable
+  date — render defensively.
 
 ### `PATCH /jobs/{id}` — application tracking
 
@@ -244,12 +289,22 @@ Body (omit fields you don't change):
   "interview_breakdown": { "rejected": 10, "no_response": 22, "pending": 3 },
   "applications_timeline": [{ "date": "2026-10-04", "count": 2 }],
   "score_distribution": [{ "bin": "80-89", "count": 14 }],
-  "response_rate": 13.2,
+  "response_rate": 42.1,
+  "interview_rate": 13.2,
   "days_since_last_application": 2
 }
 ```
 
+- `interview_count` counts `interview_scheduled`, `interview_completed`
+  and `offer`; `response_rate` is the share of applications that heard
+  back at all (those plus `rejected`); `interview_rate` is
+  interview_count / applied.
+
 ## Frontend / mobile developer guide
+
+> The detailed build plan (stack, screens incl. CV onboarding, milestones)
+> is in [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
+
 
 > **You are replacing the Streamlit UI.** This repo currently ships a working
 > but throwaway Streamlit prototype (`board.py` + `.streamlit/`). It works
@@ -269,15 +324,17 @@ or Flutter's `openapi_generator` all work against `/openapi.json`).
 
 1. Clone the repo, run `uv sync`, start the API exactly as in
    [Quickstart](#quickstart). That is the entire backend story.
-2. Requests go to `http://127.0.0.1:8000` with no auth; if your app is
-   served from a different origin (Vite/Next dev server), CORS must be
-   enabled — currently it is **not**. Adding `CORSMiddleware` in `api.py` is
-   a small, expected change; coordinate in a PR so both sides see it.
+2. Requests go to `http://127.0.0.1:8000` with no auth. CORS allows any
+   `http://localhost:<port>` / `http://127.0.0.1:<port>` origin (Vite, Next
+   dev servers) and nothing else.
 3. Never import or read `jobs.db` from the client layer. Everything flows
    through the REST API (this is enforced by design in the current UI too).
 
 ### Feature parity checklist (from the legacy UI)
 
+- **Onboarding** (new): CV upload → review/edit proposal → save, via
+  `/profile` endpoints; required before anything else when
+  `GET /profile` says `configured: false`.
 - **Jobs list** with filters: minimum match %, sources (multi-select),
   regions (multi-select), posted-date range, applied/unapplied, limit — all
   passed as query params to `GET /jobs`; fetch `GET /filter-options` for the
@@ -301,7 +358,8 @@ or Flutter's `openapi_generator` all work against `/openapi.json`).
 | `202` | Background job accepted — poll `/health` for state |
 | `404` | No job with that `id` |
 | `409` | Ingest/rescore already running |
-| `422` | Invalid `interview_status` (validation) |
+| `413` | CV upload over 10 MB |
+| `422` | Validation: bad `interview_status`, bad date, unreadable CV, incomplete profile |
 
 ## Extending the backend
 
@@ -317,11 +375,18 @@ or Flutter's `openapi_generator` all work against `/openapi.json`).
   `profile.yaml`. Prefer new YAML knobs over editing constants.
 - **Schema changes**: `job_ingest/db.py` auto-migrates by checking
   `PRAGMA table_info` and `ALTER TABLE ... ADD COLUMN` on startup — follow
-  the same pattern (and the same in `job_ingest/tracking.py`).
+  the same pattern (and the same in `job_ingest/tracking.py`). Databases
+  from before stable ids are rebuilt once, in a single transaction,
+  keeping every id.
+- **Teach onboarding a new kind of role / skill / country**: add it to
+  `job_profile/vocab.py` (`ROLE_FAMILIES`, `SKILLS`, `COUNTRY_GROUPS`,
+  `REGIONAL_SOURCES`).
 
 ## Testing
 
-Existing tests are network-free `unittest` suites (fast, no HTTP):
+Tests are network-free `unittest` suites (fast, no HTTP): filters,
+scoring rules and gates, the API + DB contract (migration, ids, filters,
+funnel) and CV onboarding.
 
 ```bash
 uv run python -m unittest discover -s tests -p "test_*.py" -v
@@ -341,7 +406,8 @@ suite.
 - One feature per branch off `main`, PR with a short description of the
   behaviour change (and config knobs, if any).
 - The tool is localhost-only by design: don't add auth, don't add remote
-  hosting, don't commit personal data (`.env`, `jobs.db`, logs are ignored).
+  hosting, don't commit personal data (`.env`, `jobs.db`, logs,
+  `profile.yaml` and `config.local.yaml` are ignored).
 
 ## Housekeeping notes
 
