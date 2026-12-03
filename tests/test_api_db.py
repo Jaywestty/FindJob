@@ -98,39 +98,39 @@ class TestJobsEndpoint(_DBCase):
                   self.db)
 
     def test_unparseable_date_stored_as_null(self):
-        r = self.client.get("/jobs/3").json()
+        r = self.client.get("/api/jobs/3").json()
         self.assertIsNone(r["posted_date"])
 
     def test_date_range(self):
-        r = self.client.get("/jobs", params={"date_from": "2026-11-02",
+        r = self.client.get("/api/jobs", params={"date_from": "2026-11-02",
                                              "date_to": "2026-11-02"}).json()
         self.assertEqual([j["id"] for j in r["jobs"]], [2])
 
     def test_bad_date_is_422(self):
         self.assertEqual(self.client.get(
-            "/jobs", params={"date_from": "yesterday"}).status_code, 422)
+            "/api/jobs", params={"date_from": "yesterday"}).status_code, 422)
 
     def test_multi_source(self):
-        r = self.client.get("/jobs?source=lever:b&source=ashby:c").json()
+        r = self.client.get("/api/jobs?source=lever:b&source=ashby:c").json()
         self.assertEqual(sorted(j["id"] for j in r["jobs"]), [2, 3])
         self.assertEqual(r["total"], 2)
 
     def test_patch_and_404(self):
-        r = self.client.patch("/jobs/1", json={"applied": True,
+        r = self.client.patch("/api/jobs/1", json={"applied": True,
                                                "interview_status": "offer"})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["applied"])
         self.assertIsNotNone(r.json()["applied_date"])
         self.assertEqual(self.client.patch(
-            "/jobs/1", json={"interview_status": "bogus"}).status_code, 422)
-        self.assertEqual(self.client.get("/jobs/999").status_code, 404)
+            "/api/jobs/1", json={"interview_status": "bogus"}).status_code, 422)
+        self.assertEqual(self.client.get("/api/jobs/999").status_code, 404)
 
     def test_cors_localhost_only(self):
-        ok = self.client.get("/health",
+        ok = self.client.get("/api/health",
                              headers={"Origin": "http://localhost:5173"})
         self.assertEqual(ok.headers.get("access-control-allow-origin"),
                          "http://localhost:5173")
-        bad = self.client.get("/health",
+        bad = self.client.get("/api/health",
                               headers={"Origin": "https://evil.example"})
         self.assertIsNone(bad.headers.get("access-control-allow-origin"))
 
@@ -141,9 +141,9 @@ class TestStatsFunnel(_DBCase):
         statuses = {1: "rejected", 2: "interview_scheduled", 3: "offer",
                     4: "no_response"}
         for i, st in statuses.items():
-            self.client.patch(f"/jobs/{i}", json={"applied": True,
+            self.client.patch(f"/api/jobs/{i}", json={"applied": True,
                                                   "interview_status": st})
-        s = self.client.get("/stats/summary").json()
+        s = self.client.get("/api/stats/summary").json()
         self.assertEqual(s["funnel"]["applied_count"], 4)
         self.assertEqual(s["funnel"]["interview_count"], 2)  # scheduled+offer
         self.assertEqual(s["funnel"]["offer_count"], 1)
@@ -153,3 +153,32 @@ class TestStatsFunnel(_DBCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSearchSortAndRouting(_DBCase):
+    def setUp(self):
+        super().setUp()
+        save_jobs([_job(1, title="Backend Engineer", description="Django"),
+                   _job(2, title="ML Engineer", description="PyTorch and RAG"),
+                   _job(3, title="Data Scientist", company="RAG Labs",
+                        posted_date="2026-11-09T10:00:00+00:00")], self.db)
+
+    def test_q_matches_every_word_anywhere(self):
+        r = self.client.get("/api/jobs", params={"q": "rag"}).json()
+        self.assertEqual(sorted(j["id"] for j in r["jobs"]), [2, 3])
+        r = self.client.get("/api/jobs", params={"q": "rag pytorch"}).json()
+        self.assertEqual([j["id"] for j in r["jobs"]], [2])
+
+    def test_sort_posted_and_added(self):
+        posted = self.client.get("/api/jobs", params={"sort": "posted"}).json()
+        self.assertEqual([j["id"] for j in posted["jobs"]], [3, 2, 1])
+        added = self.client.get("/api/jobs", params={"sort": "added"}).json()
+        self.assertEqual([j["id"] for j in added["jobs"]], [3, 2, 1])
+        self.assertEqual(self.client.get(
+            "/api/jobs", params={"sort": "bogus"}).status_code, 422)
+
+    def test_api_lives_under_api_prefix(self):
+        self.assertEqual(self.client.get("/api/health").status_code, 200)
+        schema = self.client.get("/openapi.json").json()
+        self.assertIn("/api/jobs", schema["paths"])
+        self.assertNotIn("/jobs", schema["paths"])
