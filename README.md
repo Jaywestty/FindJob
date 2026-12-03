@@ -16,6 +16,7 @@ Everything runs on your own machine. Your CV never leaves it.
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
@@ -54,10 +55,13 @@ only what's left, best match first.
   Pending → Interview → Offer board by drag and drop, and keep notes.
 - **Dashboard.** Response and interview rates, your pipeline, how well
   jobs match you, and applications per day.
+- **Freshest first.** New postings lead the list (sort by match with one
+  click), and postings that are no longer listed are cleared out after
+  every fetch, so the list stays current.
 - **Live progress.** Fetching runs in the background with a real progress
   bar, the source being searched and an estimate of the time left.
-- **Daily automation.** One command fetches, scores, sends a Telegram
-  digest of the best new matches and clears out stale postings.
+- **Daily automation.** One command fetches, scores and sends a Telegram
+  digest of the best new matches.
 
 ## How it works
 
@@ -105,8 +109,9 @@ Open **http://127.0.0.1:8000** and:
    the progress bar shows how far it has got. The embedding model
    downloads once, on the first run.
 
-After that, **Fetch new jobs** searches again and scores the new
-postings, and **Rescore** re-ranks everything after you change your profile.
+After that, **Fetch new jobs** searches again, scores the new postings
+and clears out ones that are no longer listed. **Rescore** re-ranks
+everything after you change your profile.
 
 <details>
 <summary><strong>Prefer the command line?</strong></summary>
@@ -130,8 +135,9 @@ your previous files as `*.bak`.
 ### Daily automation (optional)
 
 `uv run run_daily.py` fetches, scores only the new rows, sends a Telegram
-digest of the run's best matches and deletes unapplied postings older than
-`retention_days`. Your applications are never deleted. Schedule it with
+digest of the run's best matches and clears out postings no fetch has seen
+for `retention_days` (3 by default). Jobs you've applied to, given a status
+or written notes on are never deleted. Schedule it with
 cron or Windows Task Scheduler.
 
 For the digest, create a `.env` file (gitignored) and check it with
@@ -238,6 +244,10 @@ npm run gen:api    # regenerate API types after changing the API
 - More regional job boards, selected by country during onboarding
 
 Ideas and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Released under the [MIT License](LICENSE).
 
 ## Author
 
