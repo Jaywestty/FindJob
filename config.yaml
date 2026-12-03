@@ -1,80 +1,25 @@
-# Job ingestion config — edit me, no code changes needed.
+# Shared ingestion config — sources, crawler policy and gates.
 #
-# locations is a list of objects, each with:
+# Personal settings (what to search, where, which roles, seniority,
+# remote eligibility) live in config.local.yaml, generated from your CV:
+#
+#   uv run onboard.py path/to/cv.pdf --location "City, Country"
+#
+# config.local.yaml is deep-merged over this file (mappings merge key by
+# key, lists replace), so anything here can be overridden there.
+#
+# locations entries (normally generated) look like:
 #   name: display location string passed to JobSpy (e.g. "Lagos, Nigeria")
-#   region: nigeria | europe | gulf | global | north_america
+#   region: label for grouping in the UI (e.g. nigeria, germany, global)
 #   country_indeed: Indeed/Glassdoor country name, or null when unsupported
 #     (remote-only entries without a single country). When null,
 #     country_indeed is omitted from the scrape_jobs call entirely.
-#   sites: explicit JobSpy site_name values valid for that region.
-#     - zip_recruiter is US/Canada-only: only list it on north_america regions.
+#   sites: explicit JobSpy site_name values valid for that location.
+#     - zip_recruiter is US/Canada-only.
 #     - indeed/glassdoor require country_indeed; they are skipped when null.
 #     - bayt covers Gulf/Arab markets and ignores country_indeed.
-search_terms:
-  - "software engineer"
-  - "python developer"
-locations:
-  # --- Nigeria (LinkedIn + Indeed via ng.indeed.com; no Glassdoor upstream) ---
-  - name: "Lagos, Nigeria"
-    region: nigeria
-    country_indeed: nigeria
-    sites: [linkedin, indeed]
-  - name: "Abuja, Nigeria"
-    region: nigeria
-    country_indeed: nigeria
-    sites: [linkedin, indeed]
-  - name: "Remote Nigeria"
-    region: nigeria
-    country_indeed: nigeria
-    sites: [linkedin, indeed]
-
-  # --- Europe ---
-  - name: "Berlin, Germany"
-    region: europe
-    country_indeed: germany
-    sites: [linkedin, indeed, glassdoor]
-  - name: "London, UK"
-    region: europe
-    country_indeed: uk
-    sites: [linkedin, indeed, glassdoor]
-  - name: "Amsterdam, Netherlands"
-    region: europe
-    country_indeed: netherlands
-    sites: [linkedin, indeed, glassdoor]
-  - name: "Lisbon, Portugal"
-    region: europe
-    country_indeed: portugal
-    # NOTE: Glassdoor is not supported for Portugal upstream
-    # ("Glassdoor is not available for PORTUGAL"), so only linkedin+indeed.
-    sites: [linkedin, indeed]
-  - name: "Remote Europe"
-    region: europe
-    country_indeed: null
-    sites: [linkedin]
-
-  # --- Gulf/Arab ---
-  - name: "Dubai, UAE"
-    region: gulf
-    country_indeed: united arab emirates
-    sites: [linkedin, indeed]
-  - name: "Riyadh, Saudi Arabia"
-    region: gulf
-    country_indeed: saudi arabia
-    sites: [linkedin, indeed]
-  - name: "Doha, Qatar"
-    region: gulf
-    country_indeed: qatar
-    sites: [linkedin, indeed]
-  - name: "Remote Middle East"
-    region: gulf
-    country_indeed: null
-    sites: [linkedin]
-
-  # --- Global remote (LinkedIn only) ---
-  - name: "Remote"
-    region: global
-    country_indeed: null
-    sites: [linkedin]
+search_terms: []
+locations: []
 hours_old: 72
 results_wanted: 50
 # Global fallback for legacy plain-string locations; per-location `sites`
@@ -102,55 +47,18 @@ ashby_companies:
   - openai
   - tem
 db_path: "jobs.db"
-# Pre-insert relevance gate: only jobs matching a wanted role family and
-# passing the seniority check ever reach the DB. Set strict_filtering: false
-# to disable for testing (everything is kept).
 strict_filtering: true
-role_categories:
-  - id: ai_ml
-    keywords:
-      - machine learning
-      - ml engineer
-      - ai engineer
-      - nlp
-      - computer vision
-      - llm
-      - data scientist
-      - maskininlärning
-      - datavetare
-  - id: backend
-    keywords:
-      - backend engineer
-      - backend developer
-      - api engineer
-      - server-side
-      - django
-      - fastapi
-      - node backend
-      - systemutvecklare
-      - backendutvecklare
-      - mjukvaruutvecklare
+# Pre-insert relevance gate: only jobs matching a wanted role family and
+# passing the seniority check ever reach the DB. role_categories come from
+# your CV (config.local.yaml). Set strict_filtering: false to disable for
+# testing (everything is kept).
+role_categories: []
+# Neutral default (mid-level); onboard.py sets this from your experience.
 seniority_filter:
-  exclude_keywords:
-    - senior
-    - staff
-    - principal
-    - lead
-    - director
-    - head of
-    - vp
-    - architect
-    - chef
-  include_keywords:
-    - junior
-    - entry level
-    - associate
-    - mid level
-    - mid-level
-  # Intern titles are rejected outright unless this is set to false
-  # ("explicitly wanted").
+  exclude_keywords: [staff, principal, director, head of, vp, chief]
+  include_keywords: []
   exclude_interns: true
-  max_years_experience: 5
+  max_years_experience: 6
 # Extra API/RSS sources (official public APIs/feeds only, no scraping).
 # Each can be toggled independently without code changes.
 extra_sources:
@@ -159,15 +67,18 @@ extra_sources:
   himalayas: {enabled: true}
   jobicy: {enabled: true}
   weworkremotely: {enabled: true}
-  nordictechjobs: {enabled: true}
-  englishjobs: {enabled: true}
+  # Country-specific boards: off by default; onboard.py turns on the ones
+  # for countries you search in (Sweden: nordictechjobs/englishjobs,
+  # Nigeria: jobberman/myjobmag).
+  nordictechjobs: {enabled: false}
+  englishjobs: {enabled: false}
   arbeitnow: {enabled: true, max_pages: 5}
   workingnomads: {enabled: true}
   pythonorg: {enabled: true}
   hackernews: {enabled: true, months_back: 2}
   ashby: {enabled: true}
-  jobberman: {enabled: true}
-  myjobmag: {enabled: true}
+  jobberman: {enabled: false}
+  myjobmag: {enabled: false}
 # NOTE: Workable (200 with an empty jobs list for every test slug) and
 # Recruitee (404 on every test slug) were probed and skipped: no module.
 # See the final run report.
@@ -206,48 +117,46 @@ myjobmag:
   max_jobs: 45
   region_tag: nigeria
 # Language gate (job_ingest/language.py): applied to every source before
-# insert. blocked_patterns are requirement phrasings, NOT "X is a plus"
-# mentions (bare language names never appear here). min_english_ratio is
-# the minimum share of common English stopwords in the first 1500
-# characters of the description.
+# insert. Patterns are requirement phrasings, NOT "X is a plus" mentions
+# (bare language names never appear here), grouped per language.
+# block_languages picks which groups apply (default: all of them);
+# onboard.py removes the languages your CV says you speak.
+# min_english_ratio is the minimum share of common English stopwords in
+# the first 1500 characters of the description.
 language_gate:
   enabled: true
   min_english_ratio: 0.10
-  blocked_patterns:
-    - "fluen[st]\\s+\\w{0,12}\\s*(german|deutsch)"
-    - "(german|deutsch)\\s+(required|requirement|requirement[: ]|fluency|proficiency|skills|C1|C2)"
-    - "(require[sd]?|requiring|need|needs|must have)\\s+\\w{0,30}\\s*(german|deutsch)"
-    - "(german|deutsch)\\s+C[12]\\b"
-    - "\\bC[12]\\b\\s+\\w{0,20}\\s*(german|deutsch)"
-    - "Deutschkenntnisse"
-    - "fliessend\\w*\\s+Deutsch"
-    - "fließend\\w*\\s+Deutsch"
-    - "fluen[st]\\s+\\w{0,12}\\s*swedish"
-    - "swedish\\s+(required|requirement|fluency|proficiency)"
-    - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*swedish"
-    - "\\bsvenska\\b"
-    - "fluen[st]\\s+\\w{0,12}\\s*dutch"
-    - "dutch\\s+(required|requirement|fluency|proficiency)"
-    - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*dutch"
-    - "fluen[st]\\s+\\w{0,12}\\s*french"
-    - "french\\s+(required|requirement|fluency|proficiency)"
-    - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*french"
-# Remote eligibility from Nigeria (job_ingest/remote_scope.py). CET and UK
-# timezone requirements are deliberately absent (Lagos is UTC+1).
+  languages:
+    german:
+      - "fluen[st]\\s+\\w{0,12}\\s*(german|deutsch)"
+      - "(german|deutsch)\\s+(required|requirement|requirement[: ]|fluency|proficiency|skills|C1|C2)"
+      - "(require[sd]?|requiring|need|needs|must have)\\s+\\w{0,30}\\s*(german|deutsch)"
+      - "(german|deutsch)\\s+C[12]\\b"
+      - "\\bC[12]\\b\\s+\\w{0,20}\\s*(german|deutsch)"
+      - "Deutschkenntnisse"
+      - "fliessend\\w*\\s+Deutsch"
+      - "fließend\\w*\\s+Deutsch"
+    swedish:
+      - "fluen[st]\\s+\\w{0,12}\\s*swedish"
+      - "swedish\\s+(required|requirement|fluency|proficiency)"
+      - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*swedish"
+      - "\\bsvenska\\b"
+    dutch:
+      - "fluen[st]\\s+\\w{0,12}\\s*dutch"
+      - "dutch\\s+(required|requirement|fluency|proficiency)"
+      - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*dutch"
+    french:
+      - "fluen[st]\\s+\\w{0,12}\\s*french"
+      - "french\\s+(required|requirement|fluency|proficiency)"
+      - "(require[sd]?|requiring)\\s+\\w{0,30}\\s*french"
+# Remote eligibility (job_ingest/remote_scope.py): worldwide / restricted
+# from the point of view of where you live. onboard.py writes the version
+# for your country into config.local.yaml; this is the neutral fallback.
 remote_scope:
-  worldwide_terms: [worldwide, anywhere, global, work from anywhere,
-    africa, emea, nigeria]
+  worldwide_terms: [worldwide, anywhere, global, work from anywhere]
   restricted_patterns:
-    - "\\b(usa|united states|u\\.s\\.)\\s+only\\b"
-    - "(?-i:\\bUS\\s+only\\b)"
-    - "\\b(usa|united states|u\\.s\\.)\\b[^.\\n]{0,60}\\bonly\\b"
-    - "\\bonly\\s+(u\\.?s\\.?\\s*citizens?|u\\.?s\\.?\\s*residents?)"
     - "\\bmust be (based|located|resid\\w+|living) in\\b"
-    - "\\bauthori[sz]ed to work in\\b"
-    - "\\b(u\\.?s\\.?|u\\.?k\\.?|eu)\\s+citi[sz]ens?\\b"
     - "\\bright to work in\\b"
-    - "\\bbased in (the\\s+)?(u\\.?s\\.?(a\\.?)?|latam)\\b"
-    - "(?-i:\\b(?:EST|EDT|PST|PDT|CST|CDT|MST|MDT)\\b)"
 # Daily-run housekeeping: delete unapplied rows older than this many days.
 retention_days: 3
 # Telegram digest: how many of the run's new jobs (by match %) to list.
