@@ -240,7 +240,7 @@ export function JobsPage() {
               <th scope="col" className="w-20 px-4 py-2.5 font-medium">Match</th>
               <th scope="col" className="px-4 py-2.5 font-medium">Role</th>
               {selected === null && (
-                <th scope="col" className="w-48 px-4 py-2.5 font-medium">Location</th>
+                <th scope="col" className="hidden w-48 px-4 py-2.5 font-medium lg:table-cell">Location</th>
               )}
               <th scope="col" className="w-28 px-4 py-2.5 font-medium">Remote</th>
               <th scope="col" className="w-28 px-4 py-2.5 font-medium">Posted</th>
@@ -283,7 +283,7 @@ export function JobsPage() {
                   </p>
                 </td>
                 {selected === null && (
-                  <td className="truncate px-4 py-3 text-ink-2" title={job.location ?? undefined}>
+                  <td className="hidden truncate px-4 py-3 text-ink-2 lg:table-cell" title={job.location ?? undefined}>
                     {job.location || '—'}
                   </td>
                 )}
@@ -355,8 +355,8 @@ export function JobsPage() {
               onChange={(e) => update({ sort: e.target.value as FilterState['sort'] })}
               className={cx(inputClass, 'w-auto')}
             >
+              <option value="posted">Newest first</option>
               <option value="match">Best match</option>
-              <option value="posted">Newest posted</option>
               <option value="added">Recently found</option>
             </select>
           </div>
