@@ -8,7 +8,9 @@ import gc
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -86,8 +88,76 @@ class TestStableIds(_DBCase):
         save_jobs([_job(1), _job(2)], self.db)
         with sqlite3.connect(self.db) as c:
             c.execute("UPDATE jobs SET created_at = '2000-01-01', "
-                      "applied = (id = 1)")
+                      "last_seen_at = '2000-01-01', applied = (id = 1)")
         self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+
+
+class TestPurge(_DBCase):
+    def _age_all(self):
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET created_at = '2000-01-01', "
+                      "last_seen_at = '2000-01-01'")
+
+    def test_still_listed_job_survives_however_old(self):
+        save_jobs([_job(1), _job(2)], self.db)
+        self._age_all()
+        save_jobs([_job(1)], self.db)  # the next fetch sees job 1 again
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+        with sqlite3.connect(self.db) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM jobs")]
+        self.assertEqual(ids, [1])
+
+    def test_jobs_you_track_are_never_purged(self):
+        save_jobs([_job(1), _job(2), _job(3)], self.db)
+        self._age_all()
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET interview_status = 'pending' WHERE id = 1")
+            c.execute("UPDATE jobs SET notes = 'call back Monday' WHERE id = 2")
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+
+    def test_rows_from_before_last_seen_fall_back_to_created_at(self):
+        save_jobs([_job(1)], self.db)
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET last_seen_at = NULL")
+        self.assertEqual(purge_stale_jobs(self.db, 3), 0)
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET created_at = '2000-01-01'")
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+
+
+class TestStartupScoring(_DBCase):
+    def setUp(self):
+        super().setUp()
+        self._saved_tasks = {k: dict(v) for k, v in api.tasks.items()}
+
+    def tearDown(self):
+        api.tasks.clear()
+        api.tasks.update(self._saved_tasks)
+        super().tearDown()
+
+    def test_startup_runs_the_leftover_check(self):
+        with mock.patch.object(api, "_score_leftovers") as check:
+            with TestClient(api.app):
+                deadline = time.time() + 2
+                while not check.called and time.time() < deadline:
+                    time.sleep(0.01)
+        check.assert_called_once()
+
+    def test_unscored_jobs_are_scored_on_startup(self):
+        save_jobs([_job(1)], self.db)
+        with mock.patch("job_profile.is_onboarded", return_value=True), \
+                mock.patch.object(api, "_run_rescore") as rescore:
+            api._score_leftovers()
+        rescore.assert_called_once_with(True)
+
+    def test_nothing_to_do_when_all_scored(self):
+        save_jobs([_job(1)], self.db)
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET match_percentage = 50")
+        with mock.patch("job_profile.is_onboarded", return_value=True), \
+                mock.patch.object(api, "_run_rescore") as rescore:
+            api._score_leftovers()
+        rescore.assert_not_called()
 
 
 class TestJobsEndpoint(_DBCase):
@@ -168,6 +238,13 @@ class TestSearchSortAndRouting(_DBCase):
         self.assertEqual(sorted(j["id"] for j in r["jobs"]), [2, 3])
         r = self.client.get("/api/jobs", params={"q": "rag pytorch"}).json()
         self.assertEqual([j["id"] for j in r["jobs"]], [2])
+
+    def test_posted_sort_uses_time_of_day_and_puts_undated_last(self):
+        save_jobs([_job(4, posted_date="2026-11-09T18:00:00+00:00"),
+                   _job(5, posted_date=None)], self.db)
+        posted = self.client.get("/api/jobs", params={"sort": "posted"}).json()
+        # 4 and 3 share a day: the later time wins. 5 has no posting date.
+        self.assertEqual([j["id"] for j in posted["jobs"]], [4, 3, 2, 1, 5])
 
     def test_sort_posted_and_added(self):
         posted = self.client.get("/api/jobs", params={"sort": "posted"}).json()
