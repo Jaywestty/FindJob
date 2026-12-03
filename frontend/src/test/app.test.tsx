@@ -1,0 +1,208 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HEALTH, job, mockApi, OPTIONS, PROPOSAL, renderApp } from './utils'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const configured = { configured: true, proposal: PROPOSAL, options: OPTIONS }
+const jobs = (list: ReturnType<typeof job>[]) => ({ total: list.length, limit: 25, offset: 0, jobs: list })
+const filterOptions = { sources: ['linkedin', 'greenhouse:stripe'], regions: ['europe', 'global'], interview_statuses: [] }
+
+describe('first run', () => {
+  it('sends someone without a profile to setup', async () => {
+    mockApi({
+      'GET /api/profile': () => ({ configured: false, proposal: null, options: OPTIONS }),
+      'GET /api/health': () => ({ ...HEALTH, rows: 0 }),
+    })
+    const { router } = renderApp('/')
+    expect(await screen.findByRole('heading', { name: 'Start with your CV' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/setup')
+    // No nav or fetch buttons before there is a profile.
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fetch new jobs' })).not.toBeInTheDocument()
+  })
+
+  it('uploads a CV, shows the review, saves and starts a fetch', async () => {
+    const user = userEvent.setup()
+    let saved: unknown = null
+    const calls = mockApi({
+      'GET /api/profile': () => ({ configured: saved !== null, proposal: saved, options: OPTIONS }),
+      'GET /api/health': () => ({ ...HEALTH, rows: 0 }),
+      'POST /api/profile/cv': () => ({
+        proposal: { ...PROPOSAL, home_location: '' },
+        problems: ['home_location is required'],
+        detected: { role_families: [['backend', 4]], skills: [['Django', 3], ['Docker', 2]], location_guess: null },
+        options: OPTIONS,
+      }),
+      'PUT /api/profile': async (req) => {
+        saved = await req.json()
+        return { saved: ['profile.yaml'], proposal: saved, rescore_started: false }
+      },
+      'POST /api/ingest': () => Response.json({ status: 'ingest started', detail: '' }, { status: 202 }),
+      'GET /api/jobs': () => jobs([]),
+      'GET /api/filter-options': () => filterOptions,
+    })
+    const { router } = renderApp('/setup')
+
+    const file = new File(['Backend engineer, Python'], 'cv.txt', { type: 'text/plain' })
+    await user.upload(await screen.findByLabelText(/Drop your CV here/), file)
+    await user.click(screen.getByRole('button', { name: 'Analyse my CV' }))
+
+    expect(await screen.findByRole('heading', { name: 'Check what we found' })).toBeInTheDocument()
+    // The CV had no location: the gap is flagged straight away.
+    expect(screen.getByRole('alert')).toHaveTextContent('Say where you live')
+
+    await user.type(screen.getByLabelText('Where do you live?'), 'Lagos, Nigeria')
+    expect(screen.queryByText(/Say where you live/)).not.toBeInTheDocument()
+    // Skill suggestions from the CV that aren't added yet.
+    await user.click(screen.getByRole('button', { name: '+ Docker' }))
+    await user.click(screen.getByRole('button', { name: 'Save and find jobs' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(saved).toMatchObject({ home_location: 'Lagos, Nigeria', boost_keywords: ['Django', 'Docker'] })
+    const put = calls.find((c) => c.method === 'PUT')!
+    expect(put.url.searchParams.get('rescore')).toBe('false') // nothing stored to re-rank yet
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/api/ingest')).toBe(true)
+  })
+})
+
+describe('profile form', () => {
+  it('adds and removes a family’s job titles with its toggle', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+    })
+    renderApp('/profile')
+    const titles = await screen.findByLabelText('Job titles')
+    const box = titles.closest('div')!.parentElement!
+    expect(within(box).queryByText('Data Analyst')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: /Data Analysis/ }))
+    expect(within(box).getByText('Data Analyst')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: /Backend/ }))
+    expect(within(box).queryByText('Backend Engineer')).not.toBeInTheDocument()
+    expect(within(box).getByText('Data Analyst')).toBeInTheDocument()
+  })
+})
+
+describe('jobs page', () => {
+  it('lists jobs, sends filters to the API and keeps them in the URL', async () => {
+    const user = userEvent.setup()
+    const calls = mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([job(1, { match_percentage: 91 }), job(2, { title: 'Data Engineer' })]),
+    })
+    const { router } = renderApp('/')
+
+    expect(await screen.findByRole('button', { name: 'Job 1' })).toBeInTheDocument()
+    expect(screen.getByText('91%')).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'Europe' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?region=europe'))
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/api/jobs' && c.url.searchParams.get('region') === 'europe')).toBe(true),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Applied' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?status=applied&region=europe'))
+  })
+
+  it('opens a job, and marking it applied sends a PATCH', async () => {
+    const user = userEvent.setup()
+    let current = { ...job(1), description: '<p>Build APIs</p><script>alert(1)</script>' }
+    const calls = mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([current]),
+      'GET /api/jobs/1': () => current,
+      'PATCH /api/jobs/1': async (req) => {
+        const patch = await req.json()
+        current = { ...current, ...patch, applied_date: '2026-12-03T10:00:00Z' }
+        return current
+      },
+    })
+    const { router } = renderApp('/')
+    await user.click(await screen.findByRole('button', { name: 'Job 1' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/1'))
+
+    const panel = await screen.findByRole('complementary', { name: 'Job details' })
+    expect(await within(panel).findByText('Build APIs')).toBeInTheDocument()
+    expect(panel.querySelector('script')).toBeNull()
+    expect(within(panel).getByRole('link', { name: /Open the job posting/ })).toHaveAttribute(
+      'rel',
+      'noopener noreferrer',
+    )
+
+    await user.click(within(panel).getByRole('checkbox', { name: /I've applied/ }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(within(panel).getByRole('checkbox', { name: /I've applied/ })).toBeChecked()
+
+    await user.click(within(panel).getByRole('button', { name: 'Close details' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('shows an empty state with a reset when filters hide everything', async () => {
+    mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([]),
+    })
+    renderApp('/?min=95')
+    expect(await screen.findByText('No jobs match these filters')).toBeInTheDocument()
+  })
+})
+
+describe('task status', () => {
+  it('disables the actions while a fetch is running', async () => {
+    mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => ({
+        ...HEALTH,
+        tasks: { ingest: { state: 'running', started: Date.now() / 1000 - 120 }, rescore: { state: 'idle' } },
+      }),
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([]),
+    })
+    renderApp('/')
+    expect(await screen.findByText('Fetching jobs… started 2 min ago')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rescore' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Fetching/ })).toBeDisabled()
+    // No step counts yet: the bar runs without a position.
+    const bar = screen.getByRole('progressbar', { name: 'Fetching new jobs' })
+    expect(bar).not.toHaveAttribute('aria-valuenow')
+  })
+
+  it('shows how far a fetch has got and what it is doing', async () => {
+    mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => ({
+        ...HEALTH,
+        tasks: {
+          ingest: {
+            state: 'running',
+            started: Date.now() / 1000 - 60,
+            progress: { done: 5, total: 20, step: 'jobspy:python developer @ Lagos, Nigeria' },
+          },
+          rescore: { state: 'idle' },
+        },
+      }),
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([]),
+    })
+    renderApp('/')
+    const banner = await screen.findByRole('region', { name: 'Background task' })
+    expect(within(banner).getByText('Searching job boards for “python developer” in Lagos, Nigeria')).toBeInTheDocument()
+    expect(banner).toHaveTextContent('step 6 of 20')
+    const value = Number(within(banner).getByRole('progressbar').getAttribute('aria-valuenow'))
+    expect(value).toBeGreaterThanOrEqual(25)
+    expect(value).toBeLessThan(30)
+    expect(screen.getByRole('status')).toHaveTextContent(/Fetching jobs… \d+%/)
+  })
+})
