@@ -1,4 +1,12 @@
-"""Config loading (JSON or YAML)."""
+"""Config loading (JSON or YAML).
+
+Two layers: the shared ``config.yaml`` (sources, crawler policy, gates —
+committed) and an optional personal ``config.local.yaml`` next to it
+(search terms, locations, role families, seniority, remote scope —
+generated from your CV by onboard.py, gitignored). The local file is
+deep-merged over the shared one: mappings merge key by key, anything else
+(lists included) is replaced.
+"""
 from __future__ import annotations
 
 import json
@@ -226,9 +234,28 @@ def _parse_extra_source_opts(raw: object) -> dict[str, dict]:
     return out
 
 
-def load_config(path: str | Path) -> Config:
+def local_config_path(path: str | Path) -> Path:
+    """config.yaml -> config.local.yaml (same folder, same extension)."""
+    p = Path(path)
+    return p.with_name(f"{p.stem}.local{p.suffix}")
+
+
+def deep_merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path: str | Path, use_local: bool = True) -> Config:
     p = Path(path)
     data = _read_raw(p)
+    local = local_config_path(p)
+    if use_local and local.exists():
+        data = deep_merge(data, _read_raw(local))
 
     def _str_list(key: str) -> list[str]:
         v = data.get(key, [])
