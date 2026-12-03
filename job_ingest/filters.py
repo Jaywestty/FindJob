@@ -3,14 +3,17 @@
 A job passes only if:
   1. a role_categories keyword matches in the title or in the first 200
      characters of the description (the role hook — full-body matching let
-     incidental mentions like "data scientist" in unrelated postings pass).
-     Role matching is whole-word (ported from job_match/rules.py), so short
-     tokens like "llm" cannot hit inside larger words ("fulfillment"), AND
+     incidental mentions like "data scientist" in unrelated postings pass), AND
   2. its title has no seniority exclude_keyword, unless an include_keyword
      is also in the title (e.g. "Mid-level Backend Engineer (Senior team)"), AND
   3. it is not an intern title (unless exclude_interns is off), AND
   4. its required years-of-experience (same extraction as job_match/rules.py)
      does not exceed max_years_experience.
+
+Every keyword check is whole-word. Substring matching used to reject real
+roles: "intern" hit "Internal Tools" / "International", "vp" hit "VPN",
+"staff" hit "Staffing", "lead" hit "Leading". Short tokens like "llm"
+likewise must not hit inside larger words ("fulfillment").
 
 All lists/thresholds come from config.yaml via the Config object; nothing is
 hardcoded here. When strict_filtering is false, everything passes (testing).
@@ -25,23 +28,23 @@ from .models import Job
 
 log = logging.getLogger(__name__)
 
-
-def _hits(text: str, keywords: list[str]) -> list[str]:
-    """Substring match — kept for seniority title gating (unchanged)."""
-    t = text.lower()
-    return [kw for kw in keywords if kw and kw.lower() in t]
-
-
-def _word_hits(text: str, keywords: list[str]) -> list[str]:
-    """Whole-word match for role_categories (ported from job_match/rules)."""
-    return [kw for kw in keywords if kw and _word_hit(text, kw)]
+# Intern titles: "Intern", "Interns", "Internship(s)" — but never
+# "Internal" or "International".
+_INTERN_RE = re.compile(r"\bintern(?:s|ships?)?\b", re.IGNORECASE)
 
 
 def _word_hit(haystack: str, needle: str) -> bool:
-    # Whole-word match ported from job_match/rules.py: "llm" must not hit
-    # "fulfillment", "RAG" must not hit "storage", etc.
+    """Whole-word, case-insensitive match (multi-word phrases allowed)."""
     return re.search(r"\b" + re.escape(needle) + r"\b", haystack,
                      re.IGNORECASE) is not None
+
+
+def _word_hits(text: str, keywords: list[str]) -> list[str]:
+    return [kw for kw in keywords if kw and _word_hit(text, kw)]
+
+
+def is_intern_title(title: str) -> bool:
+    return _INTERN_RE.search(title or "") is not None
 
 
 def job_passes_filters(job: Job, cfg: Config) -> bool:
@@ -59,9 +62,10 @@ def job_passes_filters(job: Job, cfg: Config) -> bool:
         return False
 
     sen = cfg.seniority
-    if sen.exclude_interns and "intern" in title.lower():
+    if sen.exclude_interns and is_intern_title(title):
         return False
-    if _hits(title, sen.exclude_keywords) and not _hits(title, sen.include_keywords):
+    if (_word_hits(title, sen.exclude_keywords)
+            and not _word_hits(title, sen.include_keywords)):
         return False
 
     if sen.max_years_experience is not None:
