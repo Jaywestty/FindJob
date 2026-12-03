@@ -101,6 +101,10 @@ describe('jobs page', () => {
 
     expect(await screen.findByRole('button', { name: 'Job 1' })).toBeInTheDocument()
     expect(screen.getByText('91%')).toBeInTheDocument()
+    // Freshest first by default.
+    const first = calls.find((c) => c.path === '/api/jobs')!
+    expect(first.url.searchParams.get('sort')).toBe('posted')
+    expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveValue('posted')
 
     await user.click(await screen.findByRole('button', { name: 'Europe' }))
     await waitFor(() => expect(router.state.location.search).toBe('?region=europe'))
