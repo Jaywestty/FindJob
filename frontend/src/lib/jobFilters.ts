@@ -26,7 +26,8 @@ export const DEFAULTS: FilterState = {
   from: '',
   to: '',
   q: '',
-  sort: 'match',
+  // Freshest first: new postings are the ones worth acting on today.
+  sort: 'posted',
   page: 1,
 }
 
@@ -49,7 +50,7 @@ export function parseFilters(params: URLSearchParams): FilterState {
     from: isDate(params.get('from')) ? params.get('from')! : '',
     to: isDate(params.get('to')) ? params.get('to')! : '',
     q: (params.get('q') ?? '').slice(0, 200),
-    sort: SORTS.includes(sort) ? sort : 'match',
+    sort: SORTS.includes(sort) ? sort : 'posted',
     page: num('page', 1, 10_000, 1),
   }
 }
@@ -64,7 +65,7 @@ export function toParams(state: FilterState): URLSearchParams {
   if (state.from) p.set('from', state.from)
   if (state.to) p.set('to', state.to)
   if (state.q.trim()) p.set('q', state.q.trim())
-  if (state.sort !== 'match') p.set('sort', state.sort)
+  if (state.sort !== DEFAULTS.sort) p.set('sort', state.sort)
   if (state.page > 1) p.set('page', String(state.page))
   return p
 }
