@@ -47,6 +47,28 @@ class Embedder:
         return np.stack(vecs) if vecs else np.zeros((0, 384), dtype=np.float32)
 
 
+def embed_long(embedder: Embedder, text: str,
+               chunk_chars: int = MAX_CHARS) -> np.ndarray:
+    """One vector for text longer than the model window (e.g. a whole CV):
+    embed ~MAX_CHARS chunks split on whitespace and average them. Text that
+    fits in one chunk gives exactly the plain single embedding."""
+    words = re.sub(r"\s+", " ", _STRIP_HTML.sub(" ", str(text or ""))).split()
+    chunks: list[str] = []
+    cur = ""
+    for w in words:
+        if cur and len(cur) + 1 + len(w) > chunk_chars:
+            chunks.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}" if cur else w
+    if cur:
+        chunks.append(cur)
+    vecs = embedder.embed(chunks or [""])
+    v = vecs.mean(axis=0)
+    norm = np.linalg.norm(v)
+    return v / norm if norm else v
+
+
 def cosine_similarities(profile_vec: np.ndarray, job_vecs: np.ndarray) -> np.ndarray:
     """Cosine of profile vs each job row, clipped to [0, 1] as base score."""
     if job_vecs.size == 0:
