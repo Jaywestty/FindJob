@@ -1,0 +1,155 @@
+"""API + DB contract: stable ids, legacy-schema migration, date filters,
+multi-value filters and the dashboard funnel.
+
+Network-free: each test gets its own temp SQLite file and the API is driven
+in-process through FastAPI's TestClient.
+"""
+import gc
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+import api
+from job_ingest.db import init_db, save_jobs
+from job_ingest.models import Job
+from job_ingest.tracking import purge_stale_jobs
+
+LEGACY_SCHEMA = """
+CREATE TABLE jobs (
+    url TEXT PRIMARY KEY, title TEXT, company TEXT, description TEXT,
+    location TEXT, posted_date TEXT, source TEXT, is_remote INTEGER,
+    salary_min REAL, salary_max REAL, dedup_hash TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    applied INTEGER DEFAULT 0, applied_date TIMESTAMP,
+    interview_status TEXT, notes TEXT, match_percentage REAL
+);
+"""
+
+
+def _job(n: int, **kw) -> Job:
+    base = dict(title=f"Backend Engineer {n}", company="Acme",
+                description="Python", location="Remote",
+                url=f"https://example.com/{n}", source="greenhouse:acme",
+                posted_date="2026-11-0%dT10:00:00+00:00" % n)
+    base.update(kw)
+    return Job(**base)
+
+
+class _DBCase(unittest.TestCase):
+    def setUp(self):
+        # ignore_cleanup_errors: on Windows a not-yet-collected sqlite3
+        # connection can keep the file locked at teardown.
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.db = os.path.join(self._tmp.name, "jobs.db")
+        self._orig_db_path = api.db_path
+        api.db_path = lambda: self.db
+        api._API_COLS_ENSURED = False
+        self.client = TestClient(api.app)
+
+    def tearDown(self):
+        api.db_path = self._orig_db_path
+        api._API_COLS_ENSURED = False
+        gc.collect()
+        self._tmp.cleanup()
+
+
+class TestStableIds(_DBCase):
+    def test_legacy_table_migrates_keeping_ids(self):
+        with sqlite3.connect(self.db) as c:
+            c.executescript(LEGACY_SCHEMA)
+            for n in (1, 2, 3):
+                c.execute("INSERT INTO jobs (url, title, posted_date) "
+                          "VALUES (?, ?, ?)",
+                          (f"u{n}", f"t{n}", "Mon, 02 Nov 2026 10:00:00 GMT"))
+            c.execute("DELETE FROM jobs WHERE url = 'u2'")
+        init_db(self.db)
+        with sqlite3.connect(self.db) as c:
+            rows = c.execute("SELECT id, url, posted_date FROM jobs "
+                             "ORDER BY id").fetchall()
+        self.assertEqual([(r[0], r[1]) for r in rows], [(1, "u1"), (3, "u3")])
+        # RFC-822 legacy date normalized to ISO so date() can read it.
+        self.assertTrue(rows[0][2].startswith("2026-11-02T10:00:00"))
+
+    def test_deleted_top_id_is_never_reused(self):
+        save_jobs([_job(1), _job(2)], self.db)
+        with sqlite3.connect(self.db) as c:
+            c.execute("DELETE FROM jobs WHERE id = 2")
+        save_jobs([_job(3)], self.db)
+        with sqlite3.connect(self.db) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM jobs ORDER BY id")]
+        self.assertEqual(ids, [1, 3])
+
+    def test_purge_keeps_applied(self):
+        save_jobs([_job(1), _job(2)], self.db)
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET created_at = '2000-01-01', "
+                      "applied = (id = 1)")
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+
+
+class TestJobsEndpoint(_DBCase):
+    def setUp(self):
+        super().setUp()
+        save_jobs([_job(1), _job(2, source="lever:b"),
+                   _job(3, source="ashby:c", posted_date="not a date")],
+                  self.db)
+
+    def test_unparseable_date_stored_as_null(self):
+        r = self.client.get("/jobs/3").json()
+        self.assertIsNone(r["posted_date"])
+
+    def test_date_range(self):
+        r = self.client.get("/jobs", params={"date_from": "2026-11-02",
+                                             "date_to": "2026-11-02"}).json()
+        self.assertEqual([j["id"] for j in r["jobs"]], [2])
+
+    def test_bad_date_is_422(self):
+        self.assertEqual(self.client.get(
+            "/jobs", params={"date_from": "yesterday"}).status_code, 422)
+
+    def test_multi_source(self):
+        r = self.client.get("/jobs?source=lever:b&source=ashby:c").json()
+        self.assertEqual(sorted(j["id"] for j in r["jobs"]), [2, 3])
+        self.assertEqual(r["total"], 2)
+
+    def test_patch_and_404(self):
+        r = self.client.patch("/jobs/1", json={"applied": True,
+                                               "interview_status": "offer"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["applied"])
+        self.assertIsNotNone(r.json()["applied_date"])
+        self.assertEqual(self.client.patch(
+            "/jobs/1", json={"interview_status": "bogus"}).status_code, 422)
+        self.assertEqual(self.client.get("/jobs/999").status_code, 404)
+
+    def test_cors_localhost_only(self):
+        ok = self.client.get("/health",
+                             headers={"Origin": "http://localhost:5173"})
+        self.assertEqual(ok.headers.get("access-control-allow-origin"),
+                         "http://localhost:5173")
+        bad = self.client.get("/health",
+                              headers={"Origin": "https://evil.example"})
+        self.assertIsNone(bad.headers.get("access-control-allow-origin"))
+
+
+class TestStatsFunnel(_DBCase):
+    def test_rejected_is_response_not_interview(self):
+        save_jobs([_job(n) for n in range(1, 6)], self.db)
+        statuses = {1: "rejected", 2: "interview_scheduled", 3: "offer",
+                    4: "no_response"}
+        for i, st in statuses.items():
+            self.client.patch(f"/jobs/{i}", json={"applied": True,
+                                                  "interview_status": st})
+        s = self.client.get("/stats/summary").json()
+        self.assertEqual(s["funnel"]["applied_count"], 4)
+        self.assertEqual(s["funnel"]["interview_count"], 2)  # scheduled+offer
+        self.assertEqual(s["funnel"]["offer_count"], 1)
+        self.assertEqual(s["response_rate"], 75.0)   # 3 of 4 heard back
+        self.assertEqual(s["interview_rate"], 50.0)  # 2 of 4 interviewed
+
+
+if __name__ == "__main__":
+    unittest.main()
