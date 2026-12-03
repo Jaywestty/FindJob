@@ -24,7 +24,7 @@ API.
 | `GET` | `/filter-options` | Distinct `sources`, valid `regions` and `interview_statuses` |
 | `GET` | `/health` | Row counts, last fetch and background-task states (with progress while a fetch runs) |
 | `GET` | `/stats/summary` | Dashboard data: funnel, timeline, score distribution, rates |
-| `POST` | `/ingest` | Fetch new jobs, then score the unscored ones, in the background |
+| `POST` | `/ingest` | Fetch new jobs, score the unscored ones and clear postings no longer listed, in the background |
 | `POST` | `/rescore?only_unscored=` | Re-score jobs in the background |
 | `GET` | `/profile` | `{configured, proposal, options}`; `configured: false` means onboarding is needed |
 | `POST` | `/profile/cv` | Analyse an uploaded CV and return a proposal to review; nothing is saved |
@@ -43,7 +43,7 @@ Query parameters, all optional:
 | `applied` | `true` / `false` |
 | `date_from`, `date_to` | `YYYY-MM-DD`, compared to the posting's calendar day. Jobs with no known posting date are excluded when either is set |
 | `q` | Up to 200 characters. Every word must appear in the title, company or description |
-| `sort` | `match` (default), `posted` (newest posting first) or `added` (most recently fetched first) |
+| `sort` | `match` (default), `posted` (newest first by posting time; jobs with no posting date last) or `added` (most recently fetched first). The web app defaults to `posted` |
 | `limit`, `offset` | Paging; `limit` 1–2000, default 100 |
 
 ```json
@@ -121,7 +121,10 @@ background; a second request while one is running gets `409`. Poll
 ```
 
 - `state` is `idle`, `running`, `done` or `error`; `detail` explains the
-  outcome (`"scored 37 new jobs"`, or the error).
+  outcome (`"scored 37 new jobs, cleared 12 no longer listed"`, or the
+  error).
+- On startup the API scores any jobs an interrupted run left unscored,
+  shown as a `rescore` task.
 - `progress` is present while a fetch runs: `done` of `total` steps, and the
   step now running. A step is a source key (`linkedin`,
   `greenhouse:stripe`, `jobspy:<search term> @ <location>`) or one of
