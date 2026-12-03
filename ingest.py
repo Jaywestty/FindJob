@@ -14,6 +14,7 @@ import argparse
 import itertools
 import logging
 import sys
+from typing import Callable
 
 from job_ingest.config import load_config
 from job_ingest.db import init_db, record_ingestion_run, save_jobs
@@ -43,6 +44,33 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 log = logging.getLogger("ingest")
+
+# progress(done, total, step): called as each fetch step starts. `step` is
+# a source key ("jobspy:<term> @ <location>", "greenhouse:stripe",
+# "remoteok", ...) or "ats-check" / "save".
+ProgressFn = Callable[[int, int, str], None]
+
+
+class Progress:
+    """Counts finished fetch steps for an optional caller callback (the API
+    uses it for the web app's progress bar). A failing callback is logged
+    and never stops the run."""
+
+    def __init__(self, callback: ProgressFn | None = None) -> None:
+        self.callback = callback
+        self.done = 0
+        self.total = 0
+
+    def start(self, step: str) -> None:
+        if self.callback is None:
+            return
+        try:
+            self.callback(self.done, max(self.total, self.done), step)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("progress callback failed: %s", exc)
+
+    def finish(self, n: int = 1) -> None:
+        self.done += n
 
 
 def _crawler_source_kwargs(cfg, name: str) -> dict:
@@ -83,7 +111,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None,
+         progress: ProgressFn | None = None) -> int:
     args = parse_args(argv)
     try:
         cfg = load_config(args.config)
@@ -105,76 +134,6 @@ def main(argv: list[str] | None = None) -> int:
     # (origin key, job) pairs so kept-counts stay attributable per source.
     all_jobs: list[tuple[str, Job]] = []
 
-    # --- JobSpy: every search_term x location combo (per-location sites/country) ---
-    combos = list(itertools.product(cfg.search_terms, cfg.locations))
-    if combos:
-        for term, loc in combos:
-            key = f"jobspy:{term} @ {loc.name} [{loc.region}]"
-            try:
-                jobs = fetch_jobspy_jobs(
-                    search_term=term,
-                    location=loc.name,
-                    hours_old=cfg.hours_old,
-                    results_wanted=cfg.results_wanted,
-                    sites=loc.sites,
-                    country_indeed=loc.country_indeed,
-                    region=loc.region,
-                )
-                per_source[key] = len(jobs)
-                all_jobs.extend((key, j) for j in jobs)
-            except Exception as exc:  # noqa: BLE001
-                log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
-                per_source[key] = 0
-                failures[key] = f"{type(exc).__name__}: {exc}"
-    else:
-        log.warning("No search_terms x locations configured; skipping JobSpy.")
-
-    # --- ATS slug startup check: probe every configured Greenhouse/Lever/
-    # --- Ashby slug once, log one summary line, skip dead slugs this run.
-    from job_ingest.slugcheck import check_ats_slugs
-    live_greenhouse, live_lever, live_ashby, _dead_slugs = check_ats_slugs(
-        list(cfg.greenhouse_companies), list(cfg.lever_companies),
-        list(cfg.ashby_companies),
-    )
-
-    # --- Greenhouse ---
-    for company in live_greenhouse:
-        key = f"greenhouse:{company}"
-        try:
-            jobs = fetch_greenhouse_jobs(company)
-            per_source[key] = len(jobs)
-            all_jobs.extend((key, j) for j in jobs)
-        except Exception as exc:  # noqa: BLE001
-            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
-            per_source[key] = 0
-            failures[key] = f"{type(exc).__name__}: {exc}"
-
-    # --- Lever ---
-    for company in live_lever:
-        key = f"lever:{company}"
-        try:
-            jobs = fetch_lever_jobs(company)
-            per_source[key] = len(jobs)
-            all_jobs.extend((key, j) for j in jobs)
-        except Exception as exc:  # noqa: BLE001
-            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
-            per_source[key] = 0
-            failures[key] = f"{type(exc).__name__}: {exc}"
-
-    # --- Ashby (slugs already liveness-checked above) ---
-    for slug in live_ashby:
-        key = f"ashby:{slug}"
-        try:
-            jobs = fetch_ashby_jobs(slug)
-            per_source[key] = len(jobs)
-            all_jobs.extend((key, j) for j in jobs)
-        except Exception as exc:  # noqa: BLE001
-            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
-            per_source[key] = 0
-            failures[key] = f"{type(exc).__name__}: {exc}"
-
-    # --- Extra API/RSS sources (official public APIs/feeds, no scraping) ---
-    # Same try/except pattern: per-source failure never crashes the run.
     # Remotive searches are built from the role_categories keywords so
     # coverage follows the filter config.
     role_searches = [cat.keywords[0] for cat in cfg.role_categories
@@ -200,10 +159,103 @@ def main(argv: list[str] | None = None) -> int:
         "myjobmag": lambda: fetch_myjobmag_jobs(
             db_path, **_crawler_source_kwargs(cfg, "myjobmag")),
     }
+
+    combos = list(itertools.product(cfg.search_terms, cfg.locations))
+    ats_configured = (len(cfg.greenhouse_companies) + len(cfg.lever_companies)
+                      + len(cfg.ashby_companies))
+    prog = Progress(progress)
+    # One step per JobSpy combo, the slug check, each company board, each
+    # enabled extra source, and the final filter + save.
+    prog.total = (len(combos) + 1 + ats_configured
+                  + sum(1 for n in extra_fetchers
+                        if cfg.extra_sources.get(n, True)) + 1)
+
+    # --- JobSpy: every search_term x location combo (per-location sites/country) ---
+    if combos:
+        for term, loc in combos:
+            key = f"jobspy:{term} @ {loc.name} [{loc.region}]"
+            prog.start(f"jobspy:{term} @ {loc.name}")
+            try:
+                jobs = fetch_jobspy_jobs(
+                    search_term=term,
+                    location=loc.name,
+                    hours_old=cfg.hours_old,
+                    results_wanted=cfg.results_wanted,
+                    sites=loc.sites,
+                    country_indeed=loc.country_indeed,
+                    region=loc.region,
+                )
+                per_source[key] = len(jobs)
+                all_jobs.extend((key, j) for j in jobs)
+            except Exception as exc:  # noqa: BLE001
+                log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
+                per_source[key] = 0
+                failures[key] = f"{type(exc).__name__}: {exc}"
+            prog.finish()
+    else:
+        log.warning("No search_terms x locations configured; skipping JobSpy.")
+
+    # --- ATS slug startup check: probe every configured Greenhouse/Lever/
+    # --- Ashby slug once, log one summary line, skip dead slugs this run.
+    from job_ingest.slugcheck import check_ats_slugs
+    prog.start("ats-check")
+    live_greenhouse, live_lever, live_ashby, _dead_slugs = check_ats_slugs(
+        list(cfg.greenhouse_companies), list(cfg.lever_companies),
+        list(cfg.ashby_companies),
+    )
+    # Dead slugs are skipped: count their steps as done now.
+    prog.finish(1 + ats_configured - len(live_greenhouse) - len(live_lever)
+                - len(live_ashby))
+
+    # --- Greenhouse ---
+    for company in live_greenhouse:
+        key = f"greenhouse:{company}"
+        prog.start(key)
+        try:
+            jobs = fetch_greenhouse_jobs(company)
+            per_source[key] = len(jobs)
+            all_jobs.extend((key, j) for j in jobs)
+        except Exception as exc:  # noqa: BLE001
+            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
+            per_source[key] = 0
+            failures[key] = f"{type(exc).__name__}: {exc}"
+        prog.finish()
+
+    # --- Lever ---
+    for company in live_lever:
+        key = f"lever:{company}"
+        prog.start(key)
+        try:
+            jobs = fetch_lever_jobs(company)
+            per_source[key] = len(jobs)
+            all_jobs.extend((key, j) for j in jobs)
+        except Exception as exc:  # noqa: BLE001
+            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
+            per_source[key] = 0
+            failures[key] = f"{type(exc).__name__}: {exc}"
+        prog.finish()
+
+    # --- Ashby (slugs already liveness-checked above) ---
+    for slug in live_ashby:
+        key = f"ashby:{slug}"
+        prog.start(key)
+        try:
+            jobs = fetch_ashby_jobs(slug)
+            per_source[key] = len(jobs)
+            all_jobs.extend((key, j) for j in jobs)
+        except Exception as exc:  # noqa: BLE001
+            log.error("Source %s failed: %s: %s", key, type(exc).__name__, exc)
+            per_source[key] = 0
+            failures[key] = f"{type(exc).__name__}: {exc}"
+        prog.finish()
+
+    # --- Extra API/RSS sources (official public APIs/feeds, no scraping) ---
+    # Same try/except pattern: per-source failure never crashes the run.
     for name, fetch in extra_fetchers.items():
         if not cfg.extra_sources.get(name, True):
             log.info("Source %s disabled in config; skipping", name)
             continue
+        prog.start(name)
         try:
             jobs = fetch()
             per_source[name] = len(jobs)
@@ -212,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
             log.error("Source %s failed: %s: %s", name, type(exc).__name__, exc)
             per_source[name] = 0
             failures[name] = f"{type(exc).__name__}: {exc}"
+        prog.finish()
+
+    prog.start("save")
 
     # --- Dedupe (origin-preserving) + language gate + remote scope +
     # --- role/seniority filter + persist. Filtered-out jobs never reach
