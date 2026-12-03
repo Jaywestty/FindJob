@@ -32,7 +32,7 @@ the web app or `uv run score.py --rescore`.
 | `seniority_filter` | Titles to drop (e.g. senior, staff, principal), whether to drop internships, and the most years of experience a posting may ask for. Generated from your experience |
 | `language_gate` | `languages` lists requirement patterns per language; `block_languages` picks which ones drop a job (onboarding leaves out the ones you speak). Also drops descriptions that aren't mostly English |
 | `remote_scope` | Classifies remote postings as `worldwide` or `restricted`, judged from where you live |
-| `retention_days` | The daily run deletes unapplied postings older than this (default 3). Applied jobs are never deleted |
+| `retention_days` | After every fetch (web app or daily run), delete postings no fetch has seen for this many days, i.e. closed or expired listings (default 3). Jobs you applied to, gave a status or wrote notes on are never deleted |
 | `db_path` | SQLite file (default `jobs.db`) |
 
 ## Matching (`profile.yaml`)
