@@ -69,7 +69,7 @@ describe('job filters in the URL', () => {
       source: ['linkedin'],
       from: '2026-11-01',
       q: 'python',
-      sort: 'posted' as const,
+      sort: 'match' as const,
       page: 3,
     }
     expect(parseFilters(toParams(state))).toEqual(state)
@@ -83,7 +83,7 @@ describe('job filters in the URL', () => {
 
   it('turns state into API query params', () => {
     expect(toApiFilters({ ...DEFAULTS, status: 'applied', page: 2, q: '  go  ' })).toEqual({
-      sort: 'match',
+      sort: 'posted',
       limit: 25,
       offset: 25,
       applied: true,
