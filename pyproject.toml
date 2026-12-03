@@ -1,7 +1,7 @@
 [project]
 name = "jobtool"
 version = "0.1.0"
-description = "Personal job-matching ingestion tool (JobSpy + Greenhouse/Lever ATS)"
+description = "Local-first job search engine: fetches postings from 20+ boards, filters them to your CV and ranks them with embeddings."
 requires-python = "==3.12.*"
 dependencies = [
     "python-jobspy>=1.1",
@@ -11,9 +11,7 @@ dependencies = [
     "fastembed>=0.3",
     "fastapi>=0.141.1",
     "uvicorn>=0.54.0",
-    "streamlit>=1.64.0",
     "python-dotenv>=1.2.3",
-    "plotly>=7.1.0",
     "beautifulsoup4>=4.12",
     "numpy>=1.26",
     "pypdf>=5.0",
