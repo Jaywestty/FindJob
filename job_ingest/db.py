@@ -1,4 +1,16 @@
-"""SQLite persistence. Skips rows that already exist by URL."""
+"""SQLite persistence. Skips rows that already exist by URL.
+
+Job ids: ``jobs.id`` is ``INTEGER PRIMARY KEY AUTOINCREMENT`` (and so also
+the rowid). AUTOINCREMENT matters because the daily purge deletes rows: a
+plain rowid table hands the highest deleted id to the next insert, so a
+client still holding that id could PATCH a different job. Databases created
+before this (``url TEXT PRIMARY KEY``, implicit rowid) are rebuilt once on
+startup, keeping every existing id.
+
+posted_date is stored as ISO-8601 UTC (or NULL when unparseable) so the
+API can filter it by date; older rows are normalized by the same migration
+pass.
+"""
 from __future__ import annotations
 
 import logging
@@ -6,13 +18,15 @@ import sqlite3
 
 from .dedup import dedup_hash
 from .models import Job
+from .timeutil import normalize_timestamp
 from .tracking import ensure_tracking_columns
 
 log = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
-    url TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT UNIQUE,
     title TEXT,
     company TEXT,
     description TEXT,
@@ -30,10 +44,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     notes TEXT,
     seniority TEXT,
     region TEXT,
-    remote_scope TEXT
+    remote_scope TEXT,
+    match_percentage REAL
 );
-CREATE INDEX IF NOT EXISTS idx_jobs_dedup_hash ON jobs(dedup_hash);
-CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source);
 CREATE TABLE IF NOT EXISTS ingestion_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -41,6 +54,22 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
     total_kept INTEGER DEFAULT 0
 );
 """
+
+INDEXES = """
+CREATE INDEX IF NOT EXISTS idx_jobs_dedup_hash ON jobs(dedup_hash);
+CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source);
+CREATE INDEX IF NOT EXISTS idx_jobs_applied ON jobs(applied);
+CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at);
+CREATE INDEX IF NOT EXISTS idx_jobs_match ON jobs(match_percentage);
+"""
+
+# Columns added over time; old DBs gain them via ALTER TABLE.
+_LATE_COLUMNS = {
+    "seniority": "TEXT",
+    "region": "TEXT",
+    "remote_scope": "TEXT",
+    "match_percentage": "REAL",
+}
 
 
 def record_ingestion_run(db_path: str, total_fetched: int,
@@ -55,21 +84,67 @@ def record_ingestion_run(db_path: str, total_fetched: int,
         return cur.lastrowid
 
 
+def _columns(conn: sqlite3.Connection) -> list[tuple]:
+    return conn.execute("PRAGMA table_info(jobs)").fetchall()
+
+
+def _rebuild_with_stable_ids(db_path: str) -> None:
+    """One-time rebuild: url-keyed table -> id INTEGER PRIMARY KEY
+    AUTOINCREMENT, copying rowid into id so every existing id survives.
+    Runs in one transaction: it either fully happens or not at all."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        cols = [c for c in _columns(conn) if c[1] not in ("id", "url")]
+        defs = ["id INTEGER PRIMARY KEY AUTOINCREMENT", "url TEXT UNIQUE"]
+        for _cid, name, ctype, _notnull, default, _pk in cols:
+            d = f'"{name}" {ctype or ""}'.rstrip()
+            if default is not None:
+                d += f" DEFAULT {default}"
+            defs.append(d)
+        names = ", ".join(['url'] + [f'"{c[1]}"' for c in cols])
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(f"CREATE TABLE jobs_new ({', '.join(defs)})")
+        conn.execute(f"INSERT INTO jobs_new (id, {names}) "
+                     f"SELECT rowid, {names} FROM jobs")
+        conn.execute("DROP TABLE jobs")
+        conn.execute("ALTER TABLE jobs_new RENAME TO jobs")
+        conn.execute("COMMIT")
+        log.info("Migrated jobs table to stable AUTOINCREMENT ids")
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def _normalize_posted_dates(conn: sqlite3.Connection) -> None:
+    """Rewrite posted_date values SQLite's date() can't read (raw source
+    strings, epochs) to ISO-8601 UTC, or NULL when unparseable."""
+    rows = conn.execute(
+        "SELECT id, posted_date FROM jobs WHERE posted_date IS NOT NULL "
+        "AND date(posted_date) IS NULL").fetchall()
+    if rows:
+        conn.executemany("UPDATE jobs SET posted_date = ? WHERE id = ?",
+                         [(normalize_timestamp(v), i) for i, v in rows])
+        log.info("Normalized %d legacy posted_date value(s)", len(rows))
+
+
 def init_db(db_path: str) -> None:
     with sqlite3.connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        has_id = any(c[1] == "id" for c in _columns(conn))
+    if not has_id:
+        _rebuild_with_stable_ids(db_path)
     # Migrate pre-existing DBs that predate the tracking columns.
     ensure_tracking_columns(db_path)
-    # Migrate DBs created before the seniority/region/remote_scope
-    # columns existed (same auto-migration pattern as tracking columns).
     with sqlite3.connect(db_path) as conn:
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
-        if "seniority" not in cols:
-            conn.execute("ALTER TABLE jobs ADD COLUMN seniority TEXT")
-        if "region" not in cols:
-            conn.execute("ALTER TABLE jobs ADD COLUMN region TEXT")
-        if "remote_scope" not in cols:
-            conn.execute("ALTER TABLE jobs ADD COLUMN remote_scope TEXT")
+        cols = {c[1] for c in _columns(conn)}
+        for name, ctype in _LATE_COLUMNS.items():
+            if name not in cols:
+                conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {ctype}")
+        conn.executescript(INDEXES)
+        _normalize_posted_dates(conn)
         conn.commit()
 
 
@@ -83,13 +158,14 @@ def save_jobs(jobs: list[Job], db_path: str) -> tuple[int, int]:
     rows = [
         (
             j.url, j.title, j.company, j.description, j.location,
-            j.posted_date, j.source, int(bool(j.is_remote)),
+            normalize_timestamp(j.posted_date), j.source,
+            int(bool(j.is_remote)),
             j.salary_min, j.salary_max, dedup_hash(j), j.seniority,
             (j.region or "").strip().lower() or None,
             (j.remote_scope or "").strip().lower() or None,
         )
         for j in jobs
-        if j.url  # URL is the primary key; drop rows without one
+        if j.url  # URL is the natural key; drop rows without one
     ]
     skipped += len(jobs) - len(rows)
     with sqlite3.connect(db_path) as conn:

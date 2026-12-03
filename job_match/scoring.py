@@ -11,7 +11,7 @@ import logging
 import numpy as np
 
 from . import rules
-from .embeddings import Embedder, clean_text, cosine_similarities
+from .embeddings import Embedder, clean_text, cosine_similarities, embed_long
 from .profile import MatchProfile, load_profile
 from .store import fetch_jobs_for_scoring, save_scores
 
@@ -22,7 +22,7 @@ def score_texts(profile_text: str, job_texts: list[str],
                 embedder: Embedder | None = None) -> np.ndarray:
     """Base cosine scores for ad-hoc texts (no rules, no DB)."""
     emb = embedder or Embedder()
-    p = emb.embed([profile_text])[0]
+    p = embed_long(emb, profile_text)
     return cosine_similarities(p, emb.embed(job_texts))
 
 
@@ -71,7 +71,7 @@ def rescore_all(db_path: str, profile_path: str = "profile.yaml",
 
     embedder = Embedder(model_name=profile.embedding_model)
     log.info("Embedding profile + %d job descriptions", len(rows))
-    profile_vec = embedder.embed([profile.profile_text])[0]
+    profile_vec = embed_long(embedder, profile.profile_text)
     texts = [(r["description"] or "") if (r["description"] or "").strip()
              else (r["title"] or "") for r in rows]
     # Skip embedding cost for blank texts; they score base 0.

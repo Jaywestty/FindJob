@@ -1,0 +1,51 @@
+# Example match profile. You normally do NOT copy this by hand: generate
+# your own profile.yaml (gitignored) from your CV instead:
+#
+#   uv run onboard.py path/to/cv.pdf --location "City, Country"
+#
+# profile_text is embedded once and compared (cosine similarity) against
+# every job description as the base score. Long text (a whole CV) is split
+# into chunks and averaged. Everything below tunes rule-based adjustments
+# layered on top; weights are in cosine units (0..1) before the final x100
+# conversion to match_percentage.
+profile_text: |
+  Target roles: Backend Engineer, Python Developer. Key skills: Python,
+  FastAPI, PostgreSQL, Docker, AWS. Backend engineer with three years of
+  experience building REST APIs and data pipelines ...
+
+# Title contains any of these (case-insensitive) -> title_boost, once.
+target_roles:
+  - "Backend Engineer"
+  - "Python Developer"
+
+# Each whole-word hit in the description -> keyword_boost (capped).
+boost_keywords:
+  - "Python"
+  - "FastAPI"
+  - "PostgreSQL"
+
+title_boost: 0.15
+keyword_boost: 0.03
+keyword_boost_cap: 0.15
+
+# Penalty when a posting asks for more years than this.
+experience_threshold_years: 5
+experience_penalty_per_year: 0.05
+experience_penalty_cap: 0.25
+
+# Flat penalty for onsite jobs that are neither remote nor in home_location.
+location_penalty: 0.20
+home_location: "Berlin"
+
+# Remote eligibility from where you live (see config remote_scope).
+remote_worldwide_boost: 0.05
+remote_restricted_penalty: 0.15
+
+# Open to moving? Skip the onsite penalty in these countries and boost
+# postings that mention visa sponsorship / relocation support.
+relocation:
+  enabled: false
+  preferred_countries: []
+  visa_sponsorship_boost: 0.05
+
+embedding_model: "BAAI/bge-small-en-v1.5"

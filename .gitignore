@@ -18,3 +18,8 @@ jobs.db
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Personal profile + settings (generated from your CV by onboard.py)
+profile.yaml
+config.local.yaml
+*.bak
