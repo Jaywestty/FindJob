@@ -91,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
         log.error("Failed to load config %s: %s", args.config, exc)
         return 2
 
+    if not cfg.search_terms and not cfg.role_categories:
+        log.error("No personal search settings found (search_terms and "
+                  "role_categories are empty). Set up from your CV first:  "
+                  "uv run onboard.py path/to/cv.pdf --location \"City, Country\"")
+        return 3
+
     db_path = args.db or cfg.db_path
     init_db(db_path)
 
