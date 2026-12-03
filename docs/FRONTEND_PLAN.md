@@ -1,15 +1,16 @@
-# Frontend plan — replacing the Streamlit board
+# Frontend design notes
 
-This plan turns the README's "Frontend / mobile developer guide" into a
-build plan. The goal: someone clones the repo, uploads a CV, and gets a
-proper web app over the local API, with no Python editing and no Streamlit.
+The plan the web app in `frontend/` was built from, kept up to date as a
+record of its screens, data rules and decisions. The goal: someone clones
+the repo, uploads a CV, and gets a proper web app over the local API, with
+no Python or YAML editing.
 
 ## 1. Goals and constraints
 
-- **Full parity with `board.py`** (jobs list + filters, detail, applied
-  tracker, dashboard, run ingest / rescore), plus **CV onboarding**, which
-  the Streamlit board never had.
-- **Talk to the REST API only** (`http://127.0.0.1:8000`). Never read
+- **Everything the earlier Streamlit prototype did** (jobs list + filters,
+  detail, applied tracker, dashboard, run ingest / rescore), plus **CV
+  onboarding**, which it never had. The prototype has since been removed.
+- **Talk to the REST API only** (`http://127.0.0.1:8000/api`). Never read
   `jobs.db`.
 - **Localhost, one user, no auth.** No accounts, no hosting, no telemetry.
 - **Anyone can run it.** After one build step, the app is served by the API
@@ -134,36 +135,34 @@ The **Profile** screen reuses step 2 to edit the saved profile
 
 - **Dev**: `uv run uvicorn api:app --reload --port 8000` and
   `npm --prefix frontend run dev` (CORS already allows any `localhost` port).
-- **Everyday use (the goal for non-developers)**: add a small backend
-  change so `api.py` serves `frontend/dist` as static files at `/` when it
-  exists (API routes move under `/api`, or the SPA mounts last so API
-  paths still win). Then:
+- **Everyday use (the goal for non-developers)**: `api.py` serves
+  `frontend/dist` at `/` when it exists (unknown paths fall back to
+  `index.html` for client-side routes); every API route is under `/api`.
+  Then:
   ```
   npm --prefix frontend ci && npm --prefix frontend run build   # once
   uv run uvicorn api:app --port 8000                              # every day
   ```
-  and open `http://127.0.0.1:8000`. Decide `/api` prefix vs. mount order in
-  milestone 1; prefixing is cleaner but changes every client URL, so do it
-  before the frontend exists, not after.
+  and open `http://127.0.0.1:8000`.
 
 ## 7. Milestones
 
-| # | Deliverable | Done when |
+| # | Deliverable | Status |
 | --- | --- | --- |
-| M1 | Scaffold, generated client, app shell, task pill + actions, static serving decision | `npm run build` output served by the API; ingest/rescore buttons work with live status |
-| M2 | Onboarding wizard + Profile screen | Fresh clone + CV upload → saved profile → first ingest, without touching YAML |
-| M3 | Jobs list + filters + detail drawer + tracking | Everything in README's parity checklist for list/detail/tracker |
-| M4 | Applied kanban + Dashboard | Charts match `/stats/summary`; drag updates status |
-| M5 | Tests + polish + docs | Vitest/MSW unit tests, Playwright: onboarding, filter, apply, run-ingest; README quickstart updated; responsive check at 375 px |
-| M6 | Retire Streamlit | `board.py`, `.streamlit/`, and the `streamlit`/`plotly` dependencies removed in one PR |
+| M1 | Scaffold, generated client, app shell, task pill + actions, static serving | Done: the API serves `frontend/dist` at `/`; fetch shows live progress |
+| M2 | Onboarding wizard + Profile screen | Done: fresh clone + CV upload → saved profile → first fetch, no YAML |
+| M3 | Jobs list + filters + detail panel + tracking | Done: filters live in the URL |
+| M4 | Applied board + Dashboard | Done: drag and drop or "Move to" updates status |
+| M5 | Tests + polish + docs | Vitest + Testing Library suite and docs done. Still open: browser end-to-end tests (Playwright) and small-screen layouts (the app targets desktop) |
+| M6 | Retire Streamlit | Done: `board.py`, `.streamlit/`, `streamlit` and `plotly` removed |
 
 ## 8. Small backend additions to schedule alongside
 
 These aren't blockers. Each is a small, separate PR:
 
-1. **Static serving + `/api` prefix** (M1, above).
-2. **Text search** on `/jobs` (`q=` across title/company/description) and a
-   **`sort=`** param (match, posted_date, created_at).
+1. ~~**Static serving + `/api` prefix**~~ — done.
+2. ~~**Text search** (`q=`) and **`sort=`** on `/jobs`~~ — done
+   (`sort=match|posted|added`). `POST /ingest` now also scores the new jobs.
 3. **`GET /profile/cv` is intentionally absent.** The CV is never stored; only
    the derived profile is. Keep it that way (privacy).
 4. Optional: `PATCH /settings` for Telegram + retention so `.env` editing
