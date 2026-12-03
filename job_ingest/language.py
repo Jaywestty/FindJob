@@ -5,7 +5,11 @@ All operative values come from the config.yaml ``language_gate`` block:
 
   language_gate:
     enabled: true
-    blocked_patterns: [case-insensitive regexes ...]  # requirement phrasing
+    languages:                 # requirement phrasing, per language
+      german: [case-insensitive regexes ...]
+    block_languages: [german]  # default: every language listed above;
+                               # onboard.py drops the ones your CV shows
+    blocked_patterns: [...]    # optional extra regexes, always applied
     min_english_ratio: 0.10
     stopwords: [...]  # optional override of the built-in common-word list
 
@@ -54,6 +58,20 @@ def english_ratio(text: str, stopwords: list[str]) -> float:
     return hits / len(toks)
 
 
+def blocked_patterns(section: dict) -> list[str]:
+    """Patterns for the blocked languages plus any extra always-on ones."""
+    section = section or {}
+    out = list(section.get("blocked_patterns") or [])
+    languages = section.get("languages") or {}
+    if isinstance(languages, dict):
+        block = section.get("block_languages")
+        names = list(languages) if block is None else [
+            str(b).strip().lower() for b in block]
+        for name in names:
+            out += list(languages.get(name) or [])
+    return out
+
+
 def passes_language_gate(title: str, description: str,
                          section: dict) -> tuple[bool, str]:
     """(passes, reason). Empty reason when passing.
@@ -66,8 +84,7 @@ def passes_language_gate(title: str, description: str,
     if not section.get("enabled", True):
         return True, ""
     text = f"{title or ''}\n{description or ''}"
-    patterns = [p for p in (section.get("blocked_patterns") or [])
-                if str(p).strip()]
+    patterns = [p for p in blocked_patterns(section) if str(p).strip()]
     for pat in patterns:
         try:
             if re.search(str(pat), text, re.IGNORECASE):
