@@ -33,6 +33,7 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -192,7 +193,8 @@ def _ensure_api_cols() -> None:
 
 SORTS = {
     "match": "match_percentage DESC NULLS LAST, rowid DESC",
-    "posted": "date(posted_date) DESC NULLS LAST, rowid DESC",
+    # Newest posting first, to the second; jobs with no posting date last.
+    "posted": "datetime(posted_date) DESC NULLS LAST, rowid DESC",
     "added": "rowid DESC",
 }
 
@@ -400,10 +402,57 @@ def _run_ingest() -> None:
         _set_progress("ingest", max(total - 1, 0), max(total, 1), "score")
         stats = rescore_all(db_path(), str(BASE_DIR / "profile.yaml"),
                             only_unscored=True)
-        _task_finish("ingest", True, f"scored {stats['scored']} new jobs")
+        purged = _purge_stale()
+        _task_finish("ingest", True,
+                     f"scored {stats['scored']} new jobs, "
+                     f"cleared {purged} no longer listed")
     except Exception as exc:  # noqa: BLE001
         log.exception("Background ingest failed")
         _task_finish("ingest", False, f"{type(exc).__name__}: {exc}")
+
+
+def _purge_stale() -> int:
+    """After a fetch: delete postings no fetch has seen for retention_days
+    (never applied/tracked ones). Same rule as run_daily.py."""
+    from job_ingest.config import load_config
+    from job_ingest.tracking import purge_stale_jobs
+    try:
+        days = load_config(BASE_DIR / "config.yaml").retention_days
+        return purge_stale_jobs(db_path(), days)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Purge after fetch failed: %s: %s",
+                    type(exc).__name__, exc)
+        return 0
+
+
+def _score_leftovers() -> None:
+    """On startup: score jobs a previous run saved but never scored (the
+    API stopped mid-fetch). Skipped before onboarding or if none."""
+    try:
+        from job_profile import is_onboarded
+        if not is_onboarded(BASE_DIR) or not Path(db_path()).exists():
+            return
+        with _db() as con:
+            unscored = con.execute("SELECT COUNT(*) FROM jobs WHERE "
+                                   "match_percentage IS NULL").fetchone()[0]
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Startup check for unscored jobs failed: %s", exc)
+        return
+    if unscored and _task_start("rescore"):
+        log.info("Scoring %d job(s) left unscored by an earlier run", unscored)
+        _run_rescore(True)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    threading.Thread(target=_score_leftovers, name="score-leftovers",
+                     daemon=True).start()
+    yield
+
+
+# Defined here, after the task helpers it uses; the app object is created
+# at the top of the module.
+app.router.lifespan_context = _lifespan
 
 
 def _run_rescore(only_unscored: bool) -> None:
