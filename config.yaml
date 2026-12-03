@@ -157,7 +157,9 @@ remote_scope:
   restricted_patterns:
     - "\\bmust be (based|located|resid\\w+|living) in\\b"
     - "\\bright to work in\\b"
-# Daily-run housekeeping: delete unapplied rows older than this many days.
+# Housekeeping after every fetch (web app and run_daily.py): delete postings
+# no fetch has seen for this many days, i.e. closed or expired listings.
+# Jobs you applied to, gave a status or wrote notes on are never deleted.
 retention_days: 3
 # Telegram digest: how many of the run's new jobs (by match %) to list.
 telegram_top_n: 10
