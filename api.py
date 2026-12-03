@@ -5,12 +5,16 @@ Run:  uv run uvicorn api:app --host 127.0.0.1 --port 8000
 
 Endpoints:
   GET  /jobs?min_score=&source=&region=&applied=&date_from=&date_to=&limit=&offset=
+                             (source/region repeatable; dates are YYYY-MM-DD)
   GET  /jobs/{id}            full detail for one job (by rowid)
   PATCH /jobs/{id}           {applied?, interview_status?, notes?} -> updated row
   GET  /filter-options       distinct sources + known regions + valid statuses
   GET  /health               status, row counts, last ingest, background tasks
   POST /ingest               run ingest.main() in background, returns immediately
   POST /rescore?only_unscored=  run rescore_all() in background, returns immediately
+  GET  /profile              {configured, proposal}: the saved CV-derived profile
+  POST /profile/cv           multipart CV upload -> proposal to review (not saved)
+  PUT  /profile              save a (reviewed) proposal; optionally rescore all
 
 Region is derived from the job's location string using the same groupings
 as config.yaml (location names + country_indeed per region), plus a small
@@ -24,9 +28,12 @@ import re
 import sqlite3
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import (BackgroundTasks, FastAPI, File, Form, HTTPException,
+                     Query, UploadFile)
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -35,6 +42,16 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("api")
 
 app = FastAPI(title="JobTool API")
+
+# A browser frontend on a dev server (Vite :5173, Next :3000, ...) is a
+# different origin. Allow any localhost / 127.0.0.1 port only — the API is
+# localhost-only by design, so no remote origin is ever let in.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # --------------------------------------------------------------------------
 # Region derivation (seeded from config.yaml groupings + aliases)
@@ -61,7 +78,14 @@ REGION_ALIASES: dict[str, list[str]] = {
     "global": ["remote"],
 }
 
-KNOWN_REGIONS = ["nigeria", "europe", "gulf", "global", "nordics", "other"]
+# Always-offered region buckets; config locations and stored rows add more.
+BASE_REGIONS = ["global", "other"]
+
+# Application-funnel buckets over interview_status (see job_ingest/tracking).
+INTERVIEW_STATUSES = ("interview_scheduled", "interview_completed", "offer")
+RESPONSE_STATUSES = ("rejected",) + INTERVIEW_STATUSES
+INTERVIEW_STATUSES_SQL = "(" + ", ".join(f"'{s}'" for s in INTERVIEW_STATUSES) + ")"
+RESPONSE_STATUSES_SQL = "(" + ", ".join(f"'{s}'" for s in RESPONSE_STATUSES) + ")"
 
 _region_keywords: dict[str, list[str]] | None = None
 
@@ -234,7 +258,9 @@ def _run_ingest() -> None:
         from ingest import main as ingest_main
         rc = ingest_main(["--config", str(BASE_DIR / "config.yaml"),
                           "--db", db_path()])
-        _task_finish("ingest", rc == 0, f"exit code {rc}")
+        detail = ("not set up: upload your CV via POST /profile/cv, then "
+                  "PUT /profile" if rc == 3 else f"exit code {rc}")
+        _task_finish("ingest", rc == 0, detail)
     except Exception as exc:  # noqa: BLE001
         log.exception("Background ingest failed")
         _task_finish("ingest", False, f"{type(exc).__name__}: {exc}")
@@ -258,10 +284,11 @@ def _run_rescore(only_unscored: bool) -> None:
 @app.get("/jobs")
 def list_jobs(
     min_score: float = Query(0.0, ge=0.0, le=100.0),
-    source: str | None = None,
-    region: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
+    # Repeatable for multi-select: ?source=a&source=b (OR within a field).
+    source: list[str] | None = Query(None),
+    region: list[str] | None = Query(None),
+    date_from: date | None = None,
+    date_to: date | None = None,
     applied: bool | None = None,
     limit: int = Query(100, ge=1, le=2000),
     offset: int = Query(0, ge=0),
@@ -272,17 +299,20 @@ def list_jobs(
         clauses.append("match_percentage >= ?")
         params.append(min_score)
     if source:
-        clauses.append("source = ?")
-        params.append(source)
+        clauses.append(f"source IN ({', '.join('?' * len(source))})")
+        params.extend(source)
     if applied is not None:
         clauses.append("COALESCE(applied, 0) = ?")
         params.append(1 if applied else 0)
+    # posted_date is stored as ISO-8601 (normalized on insert); compare by
+    # calendar day via SQLite date(), which also folds timezone offsets.
+    # Rows with no parseable date are excluded whenever a bound is set.
     if date_from:
-        clauses.append("posted_date >= ?")
-        params.append(date_from)
+        clauses.append("date(posted_date) >= ?")
+        params.append(date_from.isoformat())
     if date_to:
-        clauses.append("posted_date <= ?")
-        params.append(date_to)
+        clauses.append("date(posted_date) <= ?")
+        params.append(date_to.isoformat())
     _ensure_api_cols()
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     q = (f"SELECT {', '.join(LIST_COLS)} FROM jobs {where} "
@@ -291,7 +321,9 @@ def list_jobs(
         rows = [dict(r) for r in con.execute(q, params).fetchall()]
     jobs = [row_to_job(r) for r in rows]  # type: ignore[arg-type]
     if region:
-        jobs = [j for j in jobs if j["region"] == region.lower()]
+        # Region may be derived from the location string, so filter here.
+        wanted = {r.lower() for r in region}
+        jobs = [j for j in jobs if j["region"] in wanted]
     total = len(jobs)
     return {"total": total, "limit": limit, "offset": offset,
             "jobs": jobs[offset:offset + limit]}
@@ -342,8 +374,12 @@ def filter_options() -> dict:
     with _db() as con:
         sources = [r[0] for r in
                    con.execute("SELECT DISTINCT source FROM jobs ORDER BY 1")]
+        stored = [r[0] for r in con.execute(
+            "SELECT DISTINCT LOWER(region) FROM jobs WHERE region IS NOT NULL "
+            "AND region != ''")]
     from job_ingest.tracking import VALID_STATUSES
-    return {"sources": sources, "regions": KNOWN_REGIONS,
+    regions = sorted(set(region_keywords()) | set(stored) | set(BASE_REGIONS))
+    return {"sources": sources, "regions": regions,
             "interview_statuses": list(VALID_STATUSES)}
 
 
@@ -379,9 +415,15 @@ def stats_summary() -> dict:
         applied = con.execute(
             "SELECT COUNT(*) FROM jobs WHERE COALESCE(applied, 0) = 1"
         ).fetchone()[0]
+        # Interview stage = an interview actually happened or is booked
+        # (an offer implies one). "rejected" is a response, not an interview.
         interview = con.execute(
-            "SELECT COUNT(*) FROM jobs WHERE interview_status IS NOT NULL "
-            "AND interview_status NOT IN ('pending', 'no_response')"
+            "SELECT COUNT(*) FROM jobs WHERE COALESCE(applied, 0) = 1 "
+            f"AND interview_status IN {INTERVIEW_STATUSES_SQL}"
+        ).fetchone()[0]
+        responded = con.execute(
+            "SELECT COUNT(*) FROM jobs WHERE COALESCE(applied, 0) = 1 "
+            f"AND interview_status IN {RESPONSE_STATUSES_SQL}"
         ).fetchone()[0]
         offers = con.execute(
             "SELECT COUNT(*) FROM jobs WHERE interview_status = 'offer'"
@@ -430,7 +472,8 @@ def stats_summary() -> dict:
             days_since = (datetime.now(dt.tzinfo) - dt).days
         except ValueError:
             days_since = None
-    response_rate = round(interview / applied * 100, 1) if applied else 0.0
+    response_rate = round(responded / applied * 100, 1) if applied else 0.0
+    interview_rate = round(interview / applied * 100, 1) if applied else 0.0
     return {
         "funnel": {"total_fetched": total_fetched, "total_kept": total_kept,
                    "applied_count": applied, "interview_count": interview,
@@ -439,8 +482,9 @@ def stats_summary() -> dict:
         "applications_timeline": timeline,
         "score_distribution": distribution,
         "response_rate": response_rate,
-    "days_since_last_application": days_since,
-}
+        "interview_rate": interview_rate,
+        "days_since_last_application": days_since,
+    }
 
 
 @app.post("/ingest", status_code=202)
@@ -460,6 +504,95 @@ def trigger_rescore(background: BackgroundTasks,
     background.add_task(_run_rescore, only_unscored)
     return {"status": "rescore started",
             "detail": "Running rescore_all() in background; poll /health"}
+
+
+# --------------------------------------------------------------------------
+# Profile onboarding (CV -> proposal -> review -> save). The CV is read in
+# memory and never written to disk; only the derived profile is saved.
+# --------------------------------------------------------------------------
+
+MAX_CV_BYTES = 10 * 1024 * 1024
+
+
+class ProfileProposal(BaseModel):
+    """Editable profile, as returned by POST /profile/cv and GET /profile."""
+    home_location: str
+    target_locations: list[str] = []
+    open_to_remote: bool = True
+    years_experience: float | None = None
+    role_families: list[str] = []
+    target_roles: list[str]
+    search_terms: list[str]
+    boost_keywords: list[str] = []
+    spoken_languages: list[str] = []
+    profile_text: str
+
+
+def _profile_meta() -> dict:
+    from job_profile.vocab import GATE_LANGUAGES, ROLE_FAMILIES
+    return {"role_families": {k: v["target_roles"]
+                              for k, v in ROLE_FAMILIES.items()},
+            "gate_languages": GATE_LANGUAGES}
+
+
+@app.get("/profile")
+def get_profile() -> dict:
+    """{configured, proposal|null, options}. configured=false means the
+    UI should send the person to CV upload first."""
+    from job_profile import load_proposal
+    proposal = load_proposal(BASE_DIR)
+    return {"configured": proposal is not None, "proposal": proposal,
+            "options": _profile_meta()}
+
+
+@app.post("/profile/cv")
+async def upload_cv(
+    file: UploadFile = File(...),
+    location: str | None = Form(None),
+    target_locations: list[str] = Form([]),
+) -> dict:
+    """Analyse a CV and return a proposal to review. Nothing is saved."""
+    from job_profile import (CVReadError, analyze_cv, propose,
+                             read_cv_bytes, validate_proposal)
+    data = await file.read(MAX_CV_BYTES + 1)
+    if len(data) > MAX_CV_BYTES:
+        raise HTTPException(status_code=413, detail="CV larger than 10 MB")
+    try:
+        text = read_cv_bytes(data, file.filename or "")
+    except CVReadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    analysis = analyze_cv(text)
+    proposal = propose(analysis, location, target_locations)
+    return {
+        "proposal": proposal,
+        "problems": validate_proposal(proposal),
+        "detected": {"role_families": analysis.families,
+                     "skills": analysis.skills[:30],
+                     "location_guess": analysis.location_guess},
+        "options": _profile_meta(),
+    }
+
+
+@app.put("/profile")
+def save_profile(proposal: ProfileProposal, background: BackgroundTasks,
+                 rescore: bool = True) -> dict:
+    """Save a reviewed proposal (profile.yaml + config.local.yaml). With
+    rescore=true (default) every stored job is re-scored in the background
+    against the new profile; poll /health."""
+    global _region_keywords
+    from job_profile import save_proposal, validate_proposal
+    data = proposal.model_dump()
+    problems = validate_proposal(data)
+    if problems:
+        raise HTTPException(status_code=422, detail=problems)
+    paths = save_proposal(data, BASE_DIR)
+    _region_keywords = None  # locations changed -> rebuild region map
+    rescore_started = False
+    if rescore and _task_start("rescore"):
+        background.add_task(_run_rescore, False)
+        rescore_started = True
+    return {"saved": sorted(Path(p).name for p in paths.values()),
+            "proposal": data, "rescore_started": rescore_started}
 
 
 if __name__ == "__main__":
