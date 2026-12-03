@@ -23,6 +23,9 @@ TRACKING_COLUMNS = {
     "applied_date": "ALTER TABLE jobs ADD COLUMN applied_date TIMESTAMP",
     "interview_status": "ALTER TABLE jobs ADD COLUMN interview_status TEXT",
     "notes": "ALTER TABLE jobs ADD COLUMN notes TEXT",
+    # When a fetch last saw the posting (NULL on rows from before this
+    # column: created_at stands in). Drives purge_stale_jobs.
+    "last_seen_at": "ALTER TABLE jobs ADD COLUMN last_seen_at TIMESTAMP",
 }
 
 
@@ -100,8 +103,11 @@ def set_notes(db_path: str, job_id: int, notes: str | None) -> bool:
 
 
 def purge_stale_jobs(db_path: str, days_threshold: int) -> int:
-    """Delete rows where applied is 0 (or NULL on legacy rows) and created_at
-    is older than days_threshold days. applied=1 rows are never deleted.
+    """Delete postings no fetch has seen for more than days_threshold days
+    (closed or expired listings). A job that is still listed is seen again
+    on every fetch, so it stays however old it is.
+
+    Never deleted: jobs you applied to, gave a status or wrote notes on.
     Returns the count deleted."""
     if days_threshold < 0:
         raise ValueError("days_threshold must be >= 0")
@@ -109,6 +115,9 @@ def purge_stale_jobs(db_path: str, days_threshold: int) -> int:
     with sqlite3.connect(db_path) as conn:
         cur = conn.execute(
             "DELETE FROM jobs WHERE COALESCE(applied, 0) = 0 "
-            f"AND created_at < datetime('now', '-{int(days_threshold)} days')")
+            "AND interview_status IS NULL "
+            "AND TRIM(COALESCE(notes, '')) = '' "
+            "AND COALESCE(last_seen_at, created_at) < "
+            f"datetime('now', '-{int(days_threshold)} days')")
         conn.commit()
         return cur.rowcount
