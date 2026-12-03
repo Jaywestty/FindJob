@@ -3,9 +3,14 @@
 
 Run:  uv run uvicorn api:app --host 127.0.0.1 --port 8000
 
+All endpoints are under /api (e.g. GET /api/jobs). When the web app has
+been built (npm --prefix frontend run build), it is served at /.
+
 Endpoints:
-  GET  /jobs?min_score=&source=&region=&applied=&date_from=&date_to=&limit=&offset=
-                             (source/region repeatable; dates are YYYY-MM-DD)
+  GET  /jobs?min_score=&source=&region=&applied=&date_from=&date_to=&q=&sort=&limit=&offset=
+                             (source/region repeatable; dates are YYYY-MM-DD;
+                              q searches title/company/description;
+                              sort = match | posted | added)
   GET  /jobs/{id}            full detail for one job (by rowid)
   PATCH /jobs/{id}           {applied?, interview_status?, notes?} -> updated row
   GET  /filter-options       distinct sources + known regions + valid statuses
@@ -28,12 +33,16 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
-from fastapi import (BackgroundTasks, FastAPI, File, Form, HTTPException,
-                     Query, UploadFile)
+from fastapi import (APIRouter, BackgroundTasks, FastAPI, File, Form,
+                     HTTPException, Query, UploadFile)
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,6 +51,9 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("api")
 
 app = FastAPI(title="JobTool API")
+# Every endpoint lives under /api so the web app (frontend/dist, served at /
+# below) can own page paths like /profile and /jobs/123 without colliding.
+router = APIRouter()
 
 # A browser frontend on a dev server (Vite :5173, Next :3000, ...) is a
 # different origin. Allow any localhost / 127.0.0.1 port only — the API is
@@ -179,6 +191,13 @@ def _ensure_api_cols() -> None:
     _API_COLS_ENSURED = True
 
 
+SORTS = {
+    "match": "match_percentage DESC NULLS LAST, rowid DESC",
+    # Newest posting first, to the second; jobs with no posting date last.
+    "posted": "datetime(posted_date) DESC NULLS LAST, rowid DESC",
+    "added": "rowid DESC",
+}
+
 LIST_COLS = ("rowid AS id", "title", "company", "location", "url",
              "posted_date", "source", "is_remote", "salary_min",
              "salary_max", "match_percentage", "applied", "applied_date",
@@ -191,6 +210,104 @@ class JobUpdate(BaseModel):
     applied: bool | None = None
     interview_status: str | None = None
     notes: str | None = None
+
+
+# --- Response models: they shape /openapi.json, which the web app's typed
+# --- client is generated from (npm --prefix frontend run gen:api).
+
+class JobOut(BaseModel):
+    id: int
+    title: str | None
+    company: str | None
+    location: str | None
+    region: str
+    remote_scope: str | None
+    url: str | None
+    posted_date: str | None
+    source: str | None
+    is_remote: bool
+    salary_min: float | None
+    salary_max: float | None
+    match_percentage: float | None
+    applied: bool
+    applied_date: str | None
+    interview_status: str | None
+    notes: str | None
+
+
+class JobDetailOut(JobOut):
+    description: str | None
+
+
+class JobListOut(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    jobs: list[JobOut]
+
+
+class FilterOptionsOut(BaseModel):
+    sources: list[str]
+    regions: list[str]
+    interview_statuses: list[str]
+
+
+class TaskProgressOut(BaseModel):
+    """How far a running task is: `done` of `total` steps, and the step
+    now running (a source key such as "linkedin", "greenhouse:stripe",
+    "jobspy:<term> @ <location>", or "ats-check" / "save" / "score")."""
+    done: int
+    total: int
+    step: str
+
+
+class TaskStateOut(BaseModel):
+    state: Literal["idle", "running", "done", "error"]
+    started: float | None = None
+    finished: float | None = None
+    detail: str | None = None
+    progress: TaskProgressOut | None = None
+
+
+class HealthOut(BaseModel):
+    status: str
+    rows: int
+    scored_rows: int
+    last_ingested: str | None
+    tasks: dict[str, TaskStateOut]
+
+
+class FunnelOut(BaseModel):
+    total_fetched: int
+    total_kept: int
+    applied_count: int
+    interview_count: int
+    offer_count: int
+
+
+class DayCountOut(BaseModel):
+    date: str
+    count: int
+
+
+class BinCountOut(BaseModel):
+    bin: str
+    count: int
+
+
+class StatsOut(BaseModel):
+    funnel: FunnelOut
+    interview_breakdown: dict[str, int]
+    applications_timeline: list[DayCountOut]
+    score_distribution: list[BinCountOut]
+    response_rate: float
+    interview_rate: float
+    days_since_last_application: int | None
+
+
+class TaskAcceptedOut(BaseModel):
+    status: str
+    detail: str
 
 
 def row_to_job(r: sqlite3.Row, with_description: bool = False) -> dict:
@@ -253,17 +370,89 @@ def _task_finish(name: str, ok: bool, detail: str = "") -> None:
                        "finished": time.time(), "detail": detail}
 
 
+def _set_progress(name: str, done: int, total: int, step: str) -> None:
+    with _tasks_lock:
+        if tasks[name].get("state") == "running":
+            tasks[name]["progress"] = {"done": done, "total": total,
+                                       "step": step}
+
+
 def _run_ingest() -> None:
+    """Fetch new jobs, then score the ones not scored yet (like run_daily),
+    so a fetch from the web app ends with ranked results. Progress (one
+    step per source, plus a last step for scoring) is kept on the task for
+    GET /health."""
+    total = 0
+
+    def on_step(done: int, steps: int, step: str) -> None:
+        nonlocal total
+        total = steps + 1  # + the scoring step below
+        _set_progress("ingest", done, total, step)
+
     try:
         from ingest import main as ingest_main
         rc = ingest_main(["--config", str(BASE_DIR / "config.yaml"),
-                          "--db", db_path()])
-        detail = ("not set up: upload your CV via POST /profile/cv, then "
-                  "PUT /profile" if rc == 3 else f"exit code {rc}")
-        _task_finish("ingest", rc == 0, detail)
+                          "--db", db_path()], progress=on_step)
+        if rc != 0:
+            detail = ("not set up: upload your CV via POST /profile/cv, then "
+                      "PUT /profile" if rc == 3 else f"exit code {rc}")
+            _task_finish("ingest", False, detail)
+            return
+        from job_match.scoring import rescore_all
+        _set_progress("ingest", max(total - 1, 0), max(total, 1), "score")
+        stats = rescore_all(db_path(), str(BASE_DIR / "profile.yaml"),
+                            only_unscored=True)
+        purged = _purge_stale()
+        _task_finish("ingest", True,
+                     f"scored {stats['scored']} new jobs, "
+                     f"cleared {purged} no longer listed")
     except Exception as exc:  # noqa: BLE001
         log.exception("Background ingest failed")
         _task_finish("ingest", False, f"{type(exc).__name__}: {exc}")
+
+
+def _purge_stale() -> int:
+    """After a fetch: delete postings no fetch has seen for retention_days
+    (never applied/tracked ones). Same rule as run_daily.py."""
+    from job_ingest.config import load_config
+    from job_ingest.tracking import purge_stale_jobs
+    try:
+        days = load_config(BASE_DIR / "config.yaml").retention_days
+        return purge_stale_jobs(db_path(), days)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Purge after fetch failed: %s: %s",
+                    type(exc).__name__, exc)
+        return 0
+
+
+def _score_leftovers() -> None:
+    """On startup: score jobs a previous run saved but never scored (the
+    API stopped mid-fetch). Skipped before onboarding or if none."""
+    try:
+        from job_profile import is_onboarded
+        if not is_onboarded(BASE_DIR) or not Path(db_path()).exists():
+            return
+        with _db() as con:
+            unscored = con.execute("SELECT COUNT(*) FROM jobs WHERE "
+                                   "match_percentage IS NULL").fetchone()[0]
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Startup check for unscored jobs failed: %s", exc)
+        return
+    if unscored and _task_start("rescore"):
+        log.info("Scoring %d job(s) left unscored by an earlier run", unscored)
+        _run_rescore(True)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    threading.Thread(target=_score_leftovers, name="score-leftovers",
+                     daemon=True).start()
+    yield
+
+
+# Defined here, after the task helpers it uses; the app object is created
+# at the top of the module.
+app.router.lifespan_context = _lifespan
 
 
 def _run_rescore(only_unscored: bool) -> None:
@@ -281,7 +470,7 @@ def _run_rescore(only_unscored: bool) -> None:
 # Endpoints
 # --------------------------------------------------------------------------
 
-@app.get("/jobs")
+@router.get("/jobs", response_model=JobListOut)
 def list_jobs(
     min_score: float = Query(0.0, ge=0.0, le=100.0),
     # Repeatable for multi-select: ?source=a&source=b (OR within a field).
@@ -290,11 +479,20 @@ def list_jobs(
     date_from: date | None = None,
     date_to: date | None = None,
     applied: bool | None = None,
+    q: str | None = Query(None, max_length=200),
+    sort: Literal["match", "posted", "added"] = "match",
     limit: int = Query(100, ge=1, le=2000),
     offset: int = Query(0, ge=0),
 ) -> dict:
     clauses: list[str] = []
     params: list = []
+    if q and q.strip():
+        # Every word must appear somewhere in title, company or description.
+        for word in q.split():
+            like = f"%{word}%"
+            clauses.append(
+                "(title LIKE ? OR company LIKE ? OR description LIKE ?)")
+            params.extend([like, like, like])
     if min_score > 0:
         clauses.append("match_percentage >= ?")
         params.append(min_score)
@@ -315,10 +513,10 @@ def list_jobs(
         params.append(date_to.isoformat())
     _ensure_api_cols()
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    q = (f"SELECT {', '.join(LIST_COLS)} FROM jobs {where} "
-         "ORDER BY match_percentage DESC NULLS LAST, rowid DESC")
+    sql = (f"SELECT {', '.join(LIST_COLS)} FROM jobs {where} "
+           f"ORDER BY {SORTS[sort]}")
     with _db() as con:
-        rows = [dict(r) for r in con.execute(q, params).fetchall()]
+        rows = [dict(r) for r in con.execute(sql, params).fetchall()]
     jobs = [row_to_job(r) for r in rows]  # type: ignore[arg-type]
     if region:
         # Region may be derived from the location string, so filter here.
@@ -329,7 +527,7 @@ def list_jobs(
             "jobs": jobs[offset:offset + limit]}
 
 
-@app.get("/jobs/{job_id}")
+@router.get("/jobs/{job_id}", response_model=JobDetailOut)
 def job_detail(job_id: int) -> dict:
     _ensure_api_cols()
     with _db() as con:
@@ -341,7 +539,7 @@ def job_detail(job_id: int) -> dict:
     return row_to_job(r, with_description=True)
 
 
-@app.patch("/jobs/{job_id}")
+@router.patch("/jobs/{job_id}", response_model=JobDetailOut)
 def update_job(job_id: int, update: JobUpdate) -> dict:
     """Partial update for application tracking (applied / interview_status /
     notes). applied_date is stamped server-side. Returns the updated row."""
@@ -369,7 +567,7 @@ def update_job(job_id: int, update: JobUpdate) -> dict:
     return row_to_job(row, with_description=True)
 
 
-@app.get("/filter-options")
+@router.get("/filter-options", response_model=FilterOptionsOut)
 def filter_options() -> dict:
     with _db() as con:
         sources = [r[0] for r in
@@ -383,7 +581,7 @@ def filter_options() -> dict:
             "interview_statuses": list(VALID_STATUSES)}
 
 
-@app.get("/health")
+@router.get("/health", response_model=HealthOut)
 def health() -> dict:
     with _db() as con:
         n = con.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
@@ -397,7 +595,7 @@ def health() -> dict:
             "last_ingested": last, "tasks": snap}
 
 
-@app.get("/stats/summary")
+@router.get("/stats/summary", response_model=StatsOut)
 def stats_summary() -> dict:
     """Dashboard payload: funnel, status breakdown, timeline, score bins."""
     from datetime import date, datetime, timedelta
@@ -487,7 +685,7 @@ def stats_summary() -> dict:
     }
 
 
-@app.post("/ingest", status_code=202)
+@router.post("/ingest", status_code=202, response_model=TaskAcceptedOut)
 def trigger_ingest(background: BackgroundTasks) -> dict:
     if not _task_start("ingest"):
         raise HTTPException(status_code=409, detail="Ingest already running")
@@ -496,7 +694,7 @@ def trigger_ingest(background: BackgroundTasks) -> dict:
             "detail": "Running ingest.main() in background; poll /health"}
 
 
-@app.post("/rescore", status_code=202)
+@router.post("/rescore", status_code=202, response_model=TaskAcceptedOut)
 def trigger_rescore(background: BackgroundTasks,
                     only_unscored: bool = True) -> dict:
     if not _task_start("rescore"):
@@ -528,6 +726,36 @@ class ProfileProposal(BaseModel):
     profile_text: str
 
 
+class ProfileOptionsOut(BaseModel):
+    role_families: dict[str, list[str]]
+    gate_languages: list[str]
+
+
+class ProfileStateOut(BaseModel):
+    configured: bool
+    proposal: ProfileProposal | None
+    options: ProfileOptionsOut
+
+
+class CvDetectedOut(BaseModel):
+    role_families: list[tuple[str, int]]
+    skills: list[tuple[str, int]]
+    location_guess: str | None
+
+
+class CvAnalysisOut(BaseModel):
+    proposal: ProfileProposal
+    problems: list[str]
+    detected: CvDetectedOut
+    options: ProfileOptionsOut
+
+
+class SaveProfileOut(BaseModel):
+    saved: list[str]
+    proposal: ProfileProposal
+    rescore_started: bool
+
+
 def _profile_meta() -> dict:
     from job_profile.vocab import GATE_LANGUAGES, ROLE_FAMILIES
     return {"role_families": {k: v["target_roles"]
@@ -535,7 +763,7 @@ def _profile_meta() -> dict:
             "gate_languages": GATE_LANGUAGES}
 
 
-@app.get("/profile")
+@router.get("/profile", response_model=ProfileStateOut)
 def get_profile() -> dict:
     """{configured, proposal|null, options}. configured=false means the
     UI should send the person to CV upload first."""
@@ -545,7 +773,7 @@ def get_profile() -> dict:
             "options": _profile_meta()}
 
 
-@app.post("/profile/cv")
+@router.post("/profile/cv", response_model=CvAnalysisOut)
 async def upload_cv(
     file: UploadFile = File(...),
     location: str | None = Form(None),
@@ -573,7 +801,7 @@ async def upload_cv(
     }
 
 
-@app.put("/profile")
+@router.put("/profile", response_model=SaveProfileOut)
 def save_profile(proposal: ProfileProposal, background: BackgroundTasks,
                  rescore: bool = True) -> dict:
     """Save a reviewed proposal (profile.yaml + config.local.yaml). With
@@ -593,6 +821,37 @@ def save_profile(proposal: ProfileProposal, background: BackgroundTasks,
         rescore_started = True
     return {"saved": sorted(Path(p).name for p in paths.values()),
             "proposal": data, "rescore_started": rescore_started}
+
+
+app.include_router(router, prefix="/api")
+
+
+# --------------------------------------------------------------------------
+# Web app (frontend/dist), when built. Unknown non-/api paths fall back to
+# index.html so client-side routes (/applied, /jobs/123, ...) load the app.
+# --------------------------------------------------------------------------
+
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
+
+
+class _SPAFiles(StaticFiles):
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or path.startswith("api/"):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+if FRONTEND_DIST.is_dir():
+    app.mount("/", _SPAFiles(directory=FRONTEND_DIST, html=True), name="web")
+else:
+    @app.get("/", include_in_schema=False)
+    def _no_frontend() -> dict:
+        return {"status": "ok", "api": "/api", "docs": "/docs",
+                "web_app": "not built: npm --prefix frontend ci && "
+                           "npm --prefix frontend run build"}
 
 
 if __name__ == "__main__":

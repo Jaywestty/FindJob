@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     salary_max REAL,
     dedup_hash TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at TIMESTAMP,
     applied INTEGER DEFAULT 0,
     applied_date TIMESTAMP,
     interview_status TEXT,
@@ -149,7 +150,9 @@ def init_db(db_path: str) -> None:
 
 
 def save_jobs(jobs: list[Job], db_path: str) -> tuple[int, int]:
-    """Insert jobs, skipping existing URLs. Returns (inserted, skipped)."""
+    """Insert new jobs; for URLs already stored, only mark them as seen
+    again (last_seen_at), so still-listed postings survive the purge.
+    Returns (inserted, skipped)."""
     if not jobs:
         return 0, 0
     init_db(db_path)
@@ -175,14 +178,17 @@ def save_jobs(jobs: list[Job], db_path: str) -> tuple[int, int]:
                     """INSERT OR IGNORE INTO jobs
                        (url, title, company, description, location, posted_date,
                         source, is_remote, salary_min, salary_max, dedup_hash,
-                        seniority, region, remote_scope, created_at)
+                        seniority, region, remote_scope, created_at,
+                        last_seen_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                               CURRENT_TIMESTAMP)""",
+                               CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
                     row,
                 )
                 if cur.rowcount and cur.rowcount > 0:
                     inserted += 1
                 else:
+                    conn.execute("UPDATE jobs SET last_seen_at = "
+                                 "CURRENT_TIMESTAMP WHERE url = ?", (row[0],))
                     skipped += 1
             except Exception as exc:  # noqa: BLE001
                 log.warning("Skipping row %s: %s", row[0], exc)

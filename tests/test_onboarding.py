@@ -222,28 +222,28 @@ class TestProfileAPI(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_upload_review_save(self):
-        self.assertFalse(self.client.get("/profile").json()["configured"])
+        self.assertFalse(self.client.get("/api/profile").json()["configured"])
         r = self.client.post(
-            "/profile/cv", files={"file": ("cv.txt", SAMPLE_CV.encode())},
+            "/api/profile/cv", files={"file": ("cv.txt", SAMPLE_CV.encode())},
             data={"location": "Lagos, Nigeria"})
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
         self.assertEqual(body["problems"], [])
         proposal = body["proposal"]
         proposal["target_roles"].append("Platform Engineer")
-        r = self.client.put("/profile?rescore=false", json=proposal)
+        r = self.client.put("/api/profile?rescore=false", json=proposal)
         self.assertEqual(r.status_code, 200, r.text)
-        got = self.client.get("/profile").json()
+        got = self.client.get("/api/profile").json()
         self.assertTrue(got["configured"])
         self.assertIn("Platform Engineer", got["proposal"]["target_roles"])
 
     def test_bad_upload_and_invalid_save(self):
-        r = self.client.post("/profile/cv",
+        r = self.client.post("/api/profile/cv",
                              files={"file": ("cv.png", b"\x89PNG....")})
         self.assertEqual(r.status_code, 422)
         bad = {"home_location": "", "target_roles": [], "search_terms": [],
                "profile_text": ""}
-        self.assertEqual(self.client.put("/profile", json=bad).status_code, 422)
+        self.assertEqual(self.client.put("/api/profile", json=bad).status_code, 422)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,99 @@
+@import 'tailwindcss';
+
+/* Design tokens from the canvas mockup (dark ground, light-yellow accent). */
+@theme {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --color-bg: #0e1117;
+  --color-bar: #0b0e14;
+  --color-panel: #151a24;
+  --color-well: #121722;
+  --color-raised: #1c2230;
+  --color-card: #1a2030;
+  --color-line: #2a3142;
+  --color-line-soft: #1f2533;
+  --color-ink: #f2f4f7;
+  --color-ink-2: #c9d0dc;
+  --color-muted: #a3acbd;
+  --color-faint: #7d8799;
+
+  --color-accent: #ffe27a;
+  --color-accent-hover: #fff0b8;
+  --color-accent-ink: #2b2200;
+  --color-accent-text: #ffe9a3;
+  --color-accent-tint: #2e2810;
+  --color-accent-line: #5c4e14;
+
+  /* match band 70-84: blue, so it never reads as the accent */
+  --color-mid-tint: #16263c;
+  --color-mid-text: #9cc8f5;
+
+  --color-bad-tint: #3a1a1d;
+  --color-bad-text: #ff9b9b;
+
+  --color-warn-tint: #33190c;
+  --color-warn-line: #7a3a12;
+  --color-warn-text: #ffb886;
+  --color-warn: #e07a2e;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+input[type='checkbox'],
+input[type='range'] {
+  accent-color: var(--color-accent);
+}
+
+.job-description :where(p, ul, ol) {
+  margin: 0 0 0.75em;
+}
+.job-description :where(ul, ol) {
+  padding-left: 1.25em;
+}
+.job-description :where(h1, h2, h3, h4) {
+  font-size: 1em;
+  margin: 1em 0 0.5em;
+}
+.job-description a {
+  color: var(--color-accent);
+}
+
+/* Progress bar while the length of the work is not known yet. */
+@keyframes progress-slide {
+  from {
+    left: -33%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.progress-indeterminate {
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
