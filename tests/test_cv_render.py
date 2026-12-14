@@ -49,6 +49,14 @@ class TestCvFiles(_Case):
         self.assertIn("Acme Analytics", text)
         self.assertIn(self.cv.experience[0].bullets[0].text, text)
 
+    def test_education_dates_keep_their_separator(self):
+        for text in (render_markdown(self.cv), render_text(self.cv)):
+            self.assertIn("(2016 - 2020)", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Document(str(render_docx(self.cv, Path(tmp) / "cv.docx")))
+        docx_text = "\n".join(p.text for p in doc.paragraphs)
+        self.assertIn("(2016 - 2020)", docx_text)
+
     def test_write_cv_returns_three_existing_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             files = write_cv(self.cv, tmp)
