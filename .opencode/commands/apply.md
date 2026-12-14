@@ -9,10 +9,11 @@ Read `docs/AGENT_WORKFLOW.md` and `docs/CV_TAILORING.md` before starting. Work i
 ## 1. Plan
 
 1. If the API is not reachable on http://127.0.0.1:8000, start it in the background: `uv run uvicorn api:app --host 127.0.0.1 --port 8000`.
-2. If the job list looks stale, fetch fresh jobs: `POST /api/ingest`, then poll `GET /api/health` until the ingest task is `done`.
-3. Find the job: $ARGUMENTS is a job id or a search phrase. For a phrase, `GET /api/jobs?q=<phrase>` and pick one with the person.
-4. `GET /api/jobs/{id}` to read the posting, then `POST /api/applications` with `{"job_id": id}`. Keep the returned run id.
-5. State the plan back: route, step list, and which handoffs will need the person.
+2. Once it answers, bring up the web UI: `npm --prefix frontend run build`, then open `http://127.0.0.1:8000/applications` in the browser (browse tools, group `jobtool`, keep the tab open).
+3. If the job list looks stale, fetch fresh jobs: `POST /api/ingest`, then poll `GET /api/health` until the ingest task is `done`.
+4. Find the job: $ARGUMENTS is a job id or a search phrase. For a phrase, `GET /api/jobs?q=<phrase>` and pick one with the person.
+5. `GET /api/jobs/{id}` to read the posting, then `POST /api/applications` with `{"job_id": id}`. Keep the returned run id.
+6. State the plan back: route, step list, and which handoffs will need the person.
 
 ## 2. Execute
 

@@ -26,6 +26,10 @@ The command prompt lives in `.opencode/commands/jobhunt.md`; your personal
 answers (email, eligibility, age, notice, salary policy, limits) live in
 `agent_defaults.yaml` (gitignored - copy `agent_defaults.example.yaml`).
 
+It brings the API up, then immediately rebuilds and opens the web UI at
+`http://127.0.0.1:8000/applications` so you can watch the runs happen, and
+only then fetches and starts applying.
+
 ## The queue
 
 `jobhunt.py queue` keeps a posting only when all of this holds:
