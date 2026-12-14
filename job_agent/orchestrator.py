@@ -27,8 +27,9 @@ from .registry import StepRegistry
 log = logging.getLogger(__name__)
 
 # Route decides which steps a run gets. All routes share the CV pipeline;
-# the email route ends in a send handoff and records the application, while
-# ats/portal wait for a CV review until their apply steps exist (Phase 4).
+# email ends in a send handoff and records the application, while form
+# routes prepare a form pack, pause at login when the platform needs it,
+# wait for the submission, then record it too.
 _CV_STEPS: tuple[str, ...] = (
     "fetch_jd",
     "extract_requirements",
@@ -36,11 +37,15 @@ _CV_STEPS: tuple[str, ...] = (
     "ats_check",
     "write_cover_letter",
 )
+_FORM_STEPS: tuple[str, ...] = (
+    *_CV_STEPS, "prepare_form_pack", "await_login", "await_form_submission",
+    "record_application",
+)
 ROUTE_STEPS: dict[str, tuple[str, ...]] = {
     "email": (*_CV_STEPS, "draft_email", "await_email_sent",
               "record_application"),
-    "ats": (*_CV_STEPS, "await_cv_review"),
-    "portal": (*_CV_STEPS, "await_cv_review"),
+    "ats": _FORM_STEPS,
+    "portal": _FORM_STEPS,
 }
 
 # A posting hosted on one of these is a structured ATS form.

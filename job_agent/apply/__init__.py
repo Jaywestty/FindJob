@@ -7,6 +7,12 @@ from __future__ import annotations
 
 from .email import (EmailDraftError, build_body, build_subject, load_draft,
                     read_eml, validate_email_draft, write_eml)
+from .form import (COMMON_QUESTIONS, build_fields, classify_links,
+                   render_pack_markdown, split_name)
+from .portal import detect_platform, login_required, platform_info
 
 __all__ = ["EmailDraftError", "build_body", "build_subject", "load_draft",
-           "read_eml", "validate_email_draft", "write_eml"]
+           "read_eml", "validate_email_draft", "write_eml",
+           "COMMON_QUESTIONS", "build_fields", "classify_links",
+           "render_pack_markdown", "split_name", "detect_platform",
+           "login_required", "platform_info"]

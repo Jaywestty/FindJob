@@ -17,11 +17,13 @@ from job_ingest.models import Job
 from tests.cv_samples import JD, base_cv
 
 PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
-            "write_cover_letter", "await_cv_review"]
+            "write_cover_letter", "prepare_form_pack", "await_login",
+            "await_form_submission", "record_application"]
 
 ARTIFACTS = ("jd.md", "requirements.json", "tailoring_brief.md",
              "tailored_cv.json", "cv.md", "cv.txt", "cv.docx",
-             "ats_report.json", "cover_letter.txt", "cover_letter.docx")
+             "ats_report.json", "cover_letter.txt", "cover_letter.docx",
+             "form_fields.json", "application_pack.md")
 
 _SETTLED = {"waiting_for_user", "completed", "failed", "cancelled"}
 
@@ -72,7 +74,7 @@ class TestFullFlow(_Case):
         for name in ARTIFACTS:
             self.assertTrue((artifacts / name).is_file(), name)
         self.assertGreater(run["data"].get("ats_score", 0), 0)
-        self.assertEqual(self._step(run, "await_cv_review")["status"],
+        self.assertEqual(self._step(run, "await_form_submission")["status"],
                          "waiting_for_user")
 
         run = self._settle(run["id"], decision="approved")
