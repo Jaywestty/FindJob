@@ -26,14 +26,22 @@ from .registry import StepRegistry
 
 log = logging.getLogger(__name__)
 
-# Route decides which steps a run gets. Every route starts with the same
-# two steps in Phase 1; later phases append route-specific steps (CV
-# tailoring for all, an email draft for "email", a browser form for "ats"
-# and "portal").
+# Route decides which steps a run gets. Phase 1 planned a JD capture plus a
+# review gate; Phase 2 adds the CV pipeline. Later phases append route-
+# specific steps (an email draft for "email", a browser form for "ats" and
+# "portal") before the final review.
+_CV_STEPS: tuple[str, ...] = (
+    "fetch_jd",
+    "extract_requirements",
+    "tailor_cv",
+    "ats_check",
+    "write_cover_letter",
+    "await_cv_review",
+)
 ROUTE_STEPS: dict[str, tuple[str, ...]] = {
-    "email": ("fetch_jd", "await_plan_review"),
-    "ats": ("fetch_jd", "await_plan_review"),
-    "portal": ("fetch_jd", "await_plan_review"),
+    "email": _CV_STEPS,
+    "ats": _CV_STEPS,
+    "portal": _CV_STEPS,
 }
 
 # A posting hosted on one of these is a structured ATS form.
@@ -100,11 +108,15 @@ class Orchestrator:
     """PEV loop over the ledger. One instance per API call is cheap."""
 
     def __init__(self, db_path: str, registry: StepRegistry,
-                 artifacts_root: str | Path | None = None) -> None:
+                 artifacts_root: str | Path | None = None,
+                 base_cv_path: str | Path | None = None) -> None:
         self.db_path = db_path
         self.registry = registry
+        base = Path(db_path).parent
         self.artifacts_root = (Path(artifacts_root) if artifacts_root is not None
-                               else Path(db_path).parent / "applications")
+                               else base / "applications")
+        self.base_cv_path = (Path(base_cv_path) if base_cv_path is not None
+                             else base / "base_cv.yaml")
 
     # -- Plan ---------------------------------------------------------
 
@@ -200,6 +212,7 @@ class Orchestrator:
         ctx = StepContext(run_id=run["id"],
                           job=run["data"].get("job", {}),
                           artifacts_dir=str(self.artifacts_dir(run["id"])),
+                          base_cv_path=str(self.base_cv_path),
                           data=dict(run["data"]))
         store.set_run_status(self.db_path, run["id"], "running")
         store.start_step(self.db_path, step_row["id"])
@@ -280,6 +293,7 @@ class Orchestrator:
         ctx = StepContext(run_id=run["id"],
                           job=run["data"].get("job", {}),
                           artifacts_dir=str(self.artifacts_dir(run["id"])),
+                          base_cv_path=str(self.base_cv_path),
                           data={**run["data"], "decision": decision})
         result = StepResult(status="done", detail="approved by the person")
         validation = self._validate(step, ctx, result)
