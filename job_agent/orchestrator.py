@@ -26,22 +26,21 @@ from .registry import StepRegistry
 
 log = logging.getLogger(__name__)
 
-# Route decides which steps a run gets. Phase 1 planned a JD capture plus a
-# review gate; Phase 2 adds the CV pipeline. Later phases append route-
-# specific steps (an email draft for "email", a browser form for "ats" and
-# "portal") before the final review.
+# Route decides which steps a run gets. All routes share the CV pipeline;
+# the email route ends in a send handoff and records the application, while
+# ats/portal wait for a CV review until their apply steps exist (Phase 4).
 _CV_STEPS: tuple[str, ...] = (
     "fetch_jd",
     "extract_requirements",
     "tailor_cv",
     "ats_check",
     "write_cover_letter",
-    "await_cv_review",
 )
 ROUTE_STEPS: dict[str, tuple[str, ...]] = {
-    "email": _CV_STEPS,
-    "ats": _CV_STEPS,
-    "portal": _CV_STEPS,
+    "email": (*_CV_STEPS, "draft_email", "await_email_sent",
+              "record_application"),
+    "ats": (*_CV_STEPS, "await_cv_review"),
+    "portal": (*_CV_STEPS, "await_cv_review"),
 }
 
 # A posting hosted on one of these is a structured ATS form.
@@ -213,6 +212,7 @@ class Orchestrator:
                           job=run["data"].get("job", {}),
                           artifacts_dir=str(self.artifacts_dir(run["id"])),
                           base_cv_path=str(self.base_cv_path),
+                          db_path=self.db_path,
                           data=dict(run["data"]))
         store.set_run_status(self.db_path, run["id"], "running")
         store.start_step(self.db_path, step_row["id"])
@@ -294,6 +294,7 @@ class Orchestrator:
                           job=run["data"].get("job", {}),
                           artifacts_dir=str(self.artifacts_dir(run["id"])),
                           base_cv_path=str(self.base_cv_path),
+                          db_path=self.db_path,
                           data={**run["data"], "decision": decision})
         result = StepResult(status="done", detail="approved by the person")
         validation = self._validate(step, ctx, result)
