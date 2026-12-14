@@ -23,6 +23,7 @@ _MUST_RE = re.compile(
     re.IGNORECASE)
 _BULLET_RE = re.compile(r"^\s*(?:[-*•–]|\d+[.)])\s+(.*\S)\s*$")
 _WS_RE = re.compile(r"\s+")
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 # Title words that say nothing about the role itself.
 _STOPWORDS = {
@@ -45,6 +46,8 @@ class Requirements:
     years_required: int | None = None
     must_have: list[str] = field(default_factory=list)
     responsibilities: list[str] = field(default_factory=list)
+    # Application addresses found in the posting, first one is the recipient.
+    emails: list[str] = field(default_factory=list)
 
     def terms(self) -> list[str]:
         """Everything worth covering in the CV, deduplicated, skills first."""
@@ -66,6 +69,7 @@ class Requirements:
             years_required=int(years) if years is not None else None,
             must_have=[str(x) for x in raw.get("must_have") or []],
             responsibilities=[str(x) for x in raw.get("responsibilities") or []],
+            emails=[str(x) for x in raw.get("emails") or []],
         )
 
 
@@ -131,4 +135,6 @@ def extract_requirements(description: str, title: str = "",
         years_required=_years_required(description),
         must_have=must_have[:12],
         responsibilities=responsibilities[:15],
+        emails=list(dict.fromkeys(
+            m.strip(".,;:()<>") for m in _EMAIL_RE.findall(description))),
     )

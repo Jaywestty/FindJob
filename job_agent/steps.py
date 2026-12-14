@@ -328,6 +328,175 @@ class AwaitCVReview:
         return Validation(True, "CV approved by the person")
 
 
+class DraftEmail:
+    """Write the ready-to-send email (.eml) with the CV and letter attached.
+
+    email_draft.yaml may replace subject/body, after validation.
+    """
+
+    name = "draft_email"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        from .apply.email import (EmailDraftError, build_body, build_subject,
+                                  load_draft, summary_markdown,
+                                  validate_email_draft, write_eml)
+        from .cv.base import CVFormatError, load_base_cv
+        from .cv.requirements import Requirements
+        from .cv.tailor import TailoredCV
+
+        try:
+            base = load_base_cv(ctx.base_cv_path)
+        except CVFormatError as exc:
+            return StepResult(status="failed", detail=str(exc))
+        reqs_path = Path(str(ctx.data.get("requirements_path") or ""))
+        tailored_path = Path(str(ctx.data.get("tailored_path") or ""))
+        if not reqs_path.is_file() or not tailored_path.is_file():
+            return StepResult(
+                status="failed",
+                detail="requirements.json/tailored_cv.json missing; run the earlier steps first")
+        reqs = Requirements.from_dict(_read_json(reqs_path))
+        cv = TailoredCV.from_dict(_read_json(tailored_path))
+        recipient = reqs.emails[0] if reqs.emails else ""
+        if not recipient:
+            return StepResult(
+                status="failed",
+                detail="The posting has no application email address")
+
+        subject = build_subject(base, reqs)
+        body = build_body(base, reqs, cv)
+        draft_path = Path(ctx.artifacts_dir) / "email_draft.yaml"
+        if draft_path.is_file():
+            try:
+                draft = load_draft(draft_path) or {}
+            except EmailDraftError as exc:
+                return StepResult(status="failed", detail=str(exc))
+            subject = str(draft.get("subject") or subject)
+            body = str(draft.get("body") or body)
+            problems = validate_email_draft(subject, body, base, reqs)
+            if problems:
+                return StepResult(
+                    status="failed",
+                    detail="email_draft.yaml rejected: "
+                           + "; ".join(problems[:5]))
+
+        attachments = [p for p in (ctx.data.get("cv_docx"),
+                                   ctx.data.get("cover_docx"))
+                       if p and Path(str(p)).is_file()]
+        eml = write_eml(recipient, subject, body, attachments,
+                        Path(ctx.artifacts_dir) / "email.eml",
+                        sender=base.contact.email)
+        review = Path(ctx.artifacts_dir) / "email.md"
+        review.write_text(
+            summary_markdown(recipient, subject, body, attachments, str(eml)),
+            encoding="utf-8")
+        ctx.data.update({"email_to": recipient, "email_subject": subject,
+                         "email_eml": str(eml), "email_md": str(review),
+                         "email_attachments": [Path(a).name
+                                               for a in attachments]})
+        return StepResult(
+            status="done",
+            detail=f"drafted email to {recipient} with "
+                   f"{len(attachments)} attachment(s)")
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        from .apply.email import read_eml
+
+        path = Path(str(ctx.data.get("email_eml") or ""))
+        if not path.is_file():
+            return Validation(False, "email.eml was not written")
+        try:
+            msg = read_eml(path)
+        except Exception as exc:  # noqa: BLE001
+            return Validation(False, f"email.eml cannot be parsed: {exc}")
+        if not str(msg["To"] or "").strip():
+            return Validation(False, "email has no recipient")
+        if not str(msg["Subject"] or "").strip():
+            return Validation(False, "email has no subject")
+        body = msg.get_body(preferencelist=("plain",))
+        if body is None or not body.get_content().strip():
+            return Validation(False, "email body is empty")
+        names = [part.get_filename() for part in msg.iter_attachments()]
+        expected = list(ctx.data.get("email_attachments") or [])
+        missing = [name for name in expected if name not in names]
+        if missing:
+            return Validation(False,
+                             f"missing attachment(s): {', '.join(missing)}")
+        return Validation(
+            True, f"email.eml re-read with {len(names)} attachment(s)")
+
+
+class AwaitEmailSent:
+    """Human gate: you send the drafted mail, then confirm it here."""
+
+    name = "await_email_sent"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        eml = ctx.data.get("email_eml") or "email.eml"
+        return StepResult(
+            status="waiting",
+            detail="Waiting for you to send the drafted email",
+            handoff=Handoff(
+                kind="send_email",
+                message=(f"Open {eml} in your mail app, check it and send it. "
+                         "Approve here once it is sent and the application is recorded."),
+            ),
+        )
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        if ctx.data.get("decision") != "approved":
+            return Validation(False, "email send was not confirmed")
+        return Validation(True, "email confirmed sent by the person")
+
+
+class RecordApplication:
+    """Write the sent application into the job's tracking fields.
+
+    Applied is set and a note points at the run and its CV; interview
+    status is deliberately left alone - that is the person's to update.
+    """
+
+    name = "record_application"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        from datetime import date
+
+        from job_ingest.tracking import get_job, mark_applied, set_notes
+
+        job_id = ctx.job.get("id")
+        if not job_id:
+            return StepResult(status="failed", detail="The run has no job id")
+        if not ctx.db_path:
+            return StepResult(
+                status="failed", detail="No database path in the step context")
+        row = get_job(ctx.db_path, int(job_id))
+        if row is None:
+            return StepResult(
+                status="failed", detail=f"Job {job_id} no longer exists")
+        marker = f"agent run #{ctx.run_id}"
+        existing = (row.get("notes") or "").strip()
+        if marker not in existing:
+            cv = ctx.data.get("cv_docx") or "the run artifacts"
+            line = (f"[{date.today().isoformat()}] Applied by {marker} "
+                    f"(email). CV: {cv}")
+            set_notes(ctx.db_path, int(job_id), (existing + "\n" + line).strip())
+        mark_applied(ctx.db_path, int(job_id), True)
+        return StepResult(status="done",
+                          detail=f"recorded application for job {job_id}")
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        from job_ingest.tracking import get_job
+
+        job_id = ctx.job.get("id")
+        row = get_job(ctx.db_path, int(job_id)) if job_id else None
+        if row is None:
+            return Validation(False, "job no longer exists")
+        if not row.get("applied"):
+            return Validation(False, "job is not marked applied")
+        if f"agent run #{ctx.run_id}" not in (row.get("notes") or ""):
+            return Validation(False, "application note was not written")
+        return Validation(True, "application recorded in tracking")
+
+
 def default_registry() -> StepRegistry:
     """The registry the API uses; later phases extend this function."""
     registry = StepRegistry()
@@ -338,4 +507,7 @@ def default_registry() -> StepRegistry:
     registry.register(AtsCheck())
     registry.register(WriteCoverLetter())
     registry.register(AwaitCVReview())
+    registry.register(DraftEmail())
+    registry.register(AwaitEmailSent())
+    registry.register(RecordApplication())
     return registry

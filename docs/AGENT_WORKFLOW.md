@@ -15,9 +15,9 @@ submitting the form.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 1 | PEV engine, run ledger, API endpoints, built-in `fetch_jd` + `await_plan_review` | done (`feature/agent-workflow-phase-1`) |
-| 2 | CV tailoring from a structured base CV, ATS checks, cover letter | **this branch** |
-| 3 | Email route: draft with CV attached, person sends | next |
-| 4 | Browser form route (ATS first), login/CAPTCHA handoff | planned |
+| 2 | CV tailoring from a structured base CV, ATS checks, cover letter | done (`feature/agent-workflow-phase-2`) |
+| 3 | Email route: draft with CV attached, person sends, tracking recorded | **this branch** |
+| 4 | Browser form route (ATS first), login/CAPTCHA handoff | next |
 | 5 | OpenCode command wrapper, web UI, demo and docs | planned |
 
 ## Principles
@@ -73,13 +73,16 @@ description (an address plus "send/email"), otherwise it is a portal.
 | Route | How applications happen | Pipeline |
 | --- | --- | --- |
 | `ats` | Greenhouse, Lever, Ashby, Workable, ... | fetch JD, requirements, tailor CV, ATS check, cover letter, review. Phase 4 adds form fill + submit handoff |
-| `email` | "Send your CV to ..." | the same pipeline. Phase 3 adds the email draft + attachment and send handoff |
-| `portal` | LinkedIn, Indeed, company site, Workday | the same pipeline. Phase 4 adds login handoff + form fill |
+| `email` | "Send your CV to ..." | the same pipeline, then a drafted `.eml` (CV + letter attached), a send handoff and recording the application |
+| `portal` | LinkedIn, Indeed, company site, Workday | the same pipeline, ending in review. Phase 4 adds login handoff + form fill |
 
-Phase 2 plans `fetch_jd -> extract_requirements -> tailor_cv -> ats_check ->
-write_cover_letter -> await_cv_review` for every route; route-specific
-steps are appended in `ROUTE_STEPS` in `job_agent/orchestrator.py`. The CV
-pipeline itself is documented in [CV_TAILORING.md](CV_TAILORING.md).
+The email route plans `... -> draft_email -> await_email_sent ->
+record_application`: the agent writes `email.eml`, you open it in your mail
+client and send it, and only after you confirm does `record_application`
+set `applied` and append a note pointing at the run. `interview_status` is
+never touched by the agent - you update that yourself. Route-specific
+steps live in `ROUTE_STEPS` in `job_agent/orchestrator.py`; the CV
+pipeline is documented in [CV_TAILORING.md](CV_TAILORING.md).
 
 ## Data model
 
@@ -96,8 +99,9 @@ Three tables in the same SQLite database, created on demand by
 
 Per-run artifacts live in `applications/run-<id>/` next to the database
 (gitignored): the JD snapshot, requirements, tailoring brief, tailored CV
-(md/txt/docx), ATS report and cover letter from Phase 2; email drafts and
-screenshots in later phases. See [CV_TAILORING.md](CV_TAILORING.md).
+(md/txt/docx), ATS report and cover letter from Phase 2; the ready-to-send
+`email.eml` and its `email.md` review copy from Phase 3; screenshots in
+later phases. See [CV_TAILORING.md](CV_TAILORING.md).
 
 The job is **snapshotted into the run** when it is planned, so the daily
 purge deleting the posting cannot break an in-flight application.
@@ -126,10 +130,10 @@ execute(ctx: StepContext) -> StepResult   # done | waiting | failed
 validate(ctx: StepContext, result) -> Validation
 ```
 
-`StepContext` carries the job snapshot, the run's artifact folder and the
-JSON scratchpad shared across steps and resumes. Steps are registered in a
-`StepRegistry`; the orchestrator never imports them, so adding a capability
-is one registration.
+`StepContext` carries the job snapshot, the run's artifact folder, the
+base CV and database paths, and the JSON scratchpad shared across steps and
+resumes. Steps are registered in a `StepRegistry`; the orchestrator never
+imports them, so adding a capability is one registration.
 
 Validation is deliberately separate from execution: `execute` writes the
 CV, `validate` re-reads it and checks it. Phase 2's ATS validator will
