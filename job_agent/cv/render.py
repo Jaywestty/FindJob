@@ -50,7 +50,7 @@ def render_markdown(cv: TailoredCV) -> str:
         lines += ["", "## Education"]
         for edu in cv.education:
             name = " - ".join(x for x in [edu.degree, edu.school] if x)
-            dates = " ".join(x for x in [edu.start, edu.end] if x)
+            dates = " - ".join(x for x in [edu.start, edu.end] if x)
             lines.append(f"- {name}" + (f" ({dates})" if dates else ""))
             if edu.detail:
                 lines.append(f"  {edu.detail}")
@@ -91,7 +91,7 @@ def render_text(cv: TailoredCV) -> str:
         lines += ["", "EDUCATION"]
         for edu in cv.education:
             name = " - ".join(x for x in [edu.degree, edu.school] if x)
-            dates = " ".join(x for x in [edu.start, edu.end] if x)
+            dates = " - ".join(x for x in [edu.start, edu.end] if x)
             lines.append(name + (f" ({dates})" if dates else ""))
             if edu.detail:
                 lines.append(edu.detail)
@@ -167,7 +167,7 @@ def render_docx(cv: TailoredCV, path: str | Path) -> Path:
         heading("Education")
         for edu in cv.education:
             name = " - ".join(x for x in [edu.degree, edu.school] if x)
-            dates = " ".join(x for x in [edu.start, edu.end] if x)
+            dates = " - ".join(x for x in [edu.start, edu.end] if x)
             para(name + (f" ({dates})" if dates else ""))
             if edu.detail:
                 para(edu.detail, size=9)
