@@ -14,9 +14,9 @@ submitting the form.
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 1 | PEV engine, run ledger, API endpoints, built-in `fetch_jd` + `await_plan_review` | **this branch** |
-| 2 | CV tailoring from a structured base CV, ATS checks, cover letter | next |
-| 3 | Email route: draft with CV attached, person sends | planned |
+| 1 | PEV engine, run ledger, API endpoints, built-in `fetch_jd` + `await_plan_review` | done (`feature/agent-workflow-phase-1`) |
+| 2 | CV tailoring from a structured base CV, ATS checks, cover letter | **this branch** |
+| 3 | Email route: draft with CV attached, person sends | next |
 | 4 | Browser form route (ATS first), login/CAPTCHA handoff | planned |
 | 5 | OpenCode command wrapper, web UI, demo and docs | planned |
 
@@ -70,14 +70,16 @@ The application route decides which steps a run gets. It is detected from
 the posting's URL/source first (an ATS link is an ATS link), then from the
 description (an address plus "send/email"), otherwise it is a portal.
 
-| Route | How applications happen | Planned steps after Phase 1 |
+| Route | How applications happen | Pipeline |
 | --- | --- | --- |
-| `ats` | Greenhouse, Lever, Ashby, Workable, ... | fetch JD, tailor CV, ATS check, review, fill form, **submit handoff** |
-| `email` | "Send your CV to ..." | fetch JD, tailor CV, ATS check, review, **draft email + attachment**, send handoff |
-| `portal` | LinkedIn, Indeed, company site, Workday | fetch JD, tailor CV, ATS check, review, open page, **login handoff**, fill form, submit handoff |
+| `ats` | Greenhouse, Lever, Ashby, Workable, ... | fetch JD, requirements, tailor CV, ATS check, cover letter, review. Phase 4 adds form fill + submit handoff |
+| `email` | "Send your CV to ..." | the same pipeline. Phase 3 adds the email draft + attachment and send handoff |
+| `portal` | LinkedIn, Indeed, company site, Workday | the same pipeline. Phase 4 adds login handoff + form fill |
 
-Phase 1 plans `fetch_jd -> await_plan_review` for every route; later phases
-append to `ROUTE_STEPS` in `job_agent/orchestrator.py`.
+Phase 2 plans `fetch_jd -> extract_requirements -> tailor_cv -> ats_check ->
+write_cover_letter -> await_cv_review` for every route; route-specific
+steps are appended in `ROUTE_STEPS` in `job_agent/orchestrator.py`. The CV
+pipeline itself is documented in [CV_TAILORING.md](CV_TAILORING.md).
 
 ## Data model
 
@@ -93,8 +95,9 @@ Three tables in the same SQLite database, created on demand by
   `run_completed`, `run_cancelled`.
 
 Per-run artifacts live in `applications/run-<id>/` next to the database
-(gitignored): `jd.md` in Phase 1; tailored CVs, cover letters, email drafts
-and screenshots in later phases.
+(gitignored): the JD snapshot, requirements, tailoring brief, tailored CV
+(md/txt/docx), ATS report and cover letter from Phase 2; email drafts and
+screenshots in later phases. See [CV_TAILORING.md](CV_TAILORING.md).
 
 The job is **snapshotted into the run** when it is planned, so the daily
 purge deleting the posting cannot break an in-flight application.
@@ -152,5 +155,5 @@ Network-free, like the rest of the repo:
 - Should an in-progress run protect its job from the daily purge (today the
   snapshot makes the run survive, but the job row can still be deleted)?
 - Do we want one active run per job, or many attempts?
-- Where does the base CV live: a structured `cv/base.yaml`, a Markdown
-  master, or the uploaded document re-parsed each time? Phase 2 decides.
+- Should a failed run be resumable after you fix the base CV or the draft,
+  or is creating a new run the intended retry?

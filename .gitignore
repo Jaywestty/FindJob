@@ -24,5 +24,8 @@ profile.yaml
 config.local.yaml
 *.bak
 
+# Your master CV: the agent's source of truth, never committed
+base_cv.yaml
+
 # Application agent artifacts: tailored CVs, drafts, screenshots
 applications/

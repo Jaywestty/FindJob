@@ -64,7 +64,9 @@ class TestApplications(_Case):
         run = self._create()
         self.assertEqual(run["route"], "ats")
         self.assertEqual([s["name"] for s in run["steps"]],
-                         ["fetch_jd", "await_plan_review"])
+                         ["fetch_jd", "extract_requirements", "tailor_cv",
+                          "ats_check", "write_cover_letter",
+                          "await_cv_review"])
         self.assertEqual(run["status"], "planned")
         self.assertEqual(run["job_title"], "Backend Engineer")
 
@@ -91,7 +93,9 @@ class TestApplications(_Case):
             self.client.get("/api/applications/999").status_code, 404)
 
     def test_advance_runs_the_whole_happy_path(self):
-        run = self._create()
+        # Explicit steps: this test is about the handoff mechanics, not the
+        # CV pipeline (test_agent_cv_flow covers that end to end).
+        run = self._create(steps=["fetch_jd", "await_plan_review"])
         run_id = run["id"]
         url = f"/api/applications/{run_id}/advance"
 
@@ -123,7 +127,7 @@ class TestApplications(_Case):
         self.assertIn("Backend Engineer", jd.read_text(encoding="utf-8"))
 
     def test_rejected_handoff_cancels(self):
-        run = self._create()
+        run = self._create(steps=["fetch_jd", "await_plan_review"])
         url = f"/api/applications/{run['id']}/advance"
         self.client.post(url)  # fetch_jd
         self.client.post(url)  # handoff

@@ -53,6 +53,7 @@ class StepContext:
     run_id: int
     job: dict[str, Any]
     artifacts_dir: str
+    base_cv_path: str = ""
     data: dict[str, Any] = field(default_factory=dict)
 
 
