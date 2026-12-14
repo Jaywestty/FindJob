@@ -29,6 +29,11 @@ API.
 | `GET` | `/profile` | `{configured, proposal, options}`; `configured: false` means onboarding is needed |
 | `POST` | `/profile/cv` | Analyse an uploaded CV and return a proposal to review; nothing is saved |
 | `PUT` | `/profile?rescore=true` | Save a reviewed proposal; optionally re-rank every job in the background |
+| `POST` | `/applications` | Plan an application-agent run for a job |
+| `GET` | `/applications` | List runs, newest first |
+| `GET` | `/applications/{id}` | One run with its steps and event log |
+| `POST` | `/applications/{id}/advance` | Execute and validate the next step; resume a handoff with a decision |
+| `POST` | `/applications/{id}/cancel` | Cancel a run |
 
 ## Jobs
 
@@ -169,12 +174,58 @@ background; a second request while one is running gets `409`. Poll
    `config.local.yaml`. With `rescore=true` (the default) every stored job is
    re-scored in the background.
 
+## Application agent
+
+A run is a Plan → Execute → Validate workflow over one job. The full
+design is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
+
+1. `POST /applications` with `{"job_id": 107}`. The job is snapshotted,
+   the route (`ats`, `email` or `portal`) is detected and the ordered steps
+   are stored. `steps` may override the route template (for example
+   `{"job_id": 107, "steps": ["fetch_jd"]}`). Nothing runs yet.
+2. `POST /applications/{id}/advance` runs **one** step and validates it.
+3. If a step needs you, the run becomes `waiting_for_user` and the step
+   carries a `handoff`. Advance again with `{"decision": "approved"}` to
+   resume (or `"rejected"` to cancel).
+
+```json
+{
+  "id": 1, "job_id": 107, "job_title": "Backend Engineer",
+  "job_company": "Stripe", "route": "ats", "status": "waiting_for_user",
+  "current_step": "await_plan_review",
+  "created_at": "2026-12-14 10:00:00", "updated_at": "2026-12-14 10:00:02",
+  "finished_at": null,
+  "steps": [
+    { "id": 1, "name": "fetch_jd", "position": 0, "status": "done",
+      "detail": "captured 4200 characters of the job description",
+      "handoff": null, "started_at": "2026-12-14 10:00:01",
+      "finished_at": "2026-12-14 10:00:01" },
+    { "id": 2, "name": "await_plan_review", "position": 1,
+      "status": "waiting_for_user", "detail": "Waiting for you to review...",
+      "handoff": { "kind": "review_plan", "message": "Review the job description...", "url": "https://..." },
+      "started_at": "2026-12-14 10:00:02", "finished_at": null }
+  ],
+  "events": [
+    { "id": 1, "step_id": null, "event": "run_created", "detail": "route=ats, steps=['fetch_jd', 'await_plan_review']", "created_at": "2026-12-14 10:00:00" }
+  ]
+}
+```
+
+- Run statuses: `planned`, `running`, `waiting_for_user`, `completed`,
+  `failed`, `cancelled`. Step statuses: `pending`, `running`, `done`,
+  `failed`, `waiting_for_user`, `skipped`.
+- A run is only `completed` when every step passed its own validation.
+- `GET /applications` accepts `status`, `job_id`, `limit` (1–500) and
+  `offset`.
+- Artifacts for a run (in Phase 1, `jd.md`) are written to
+  `applications/run-<id>/` next to the database.
+
 ## Status codes
 
 | Code | Meaning |
 | --- | --- |
 | `202` | Background task accepted; follow it with `GET /health` |
-| `404` | No job with that `id` |
-| `409` | That background task is already running |
+| `404` | No job or application run with that `id` |
+| `409` | That background task is already running; or the run is waiting for you (resume with a decision); or it is already finished |
 | `413` | CV upload over 10 MB |
 | `422` | Validation error: bad `interview_status` or date, unreadable CV, incomplete profile. `detail` says what's wrong |
