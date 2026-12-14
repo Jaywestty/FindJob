@@ -23,3 +23,6 @@ Thumbs.db
 profile.yaml
 config.local.yaml
 *.bak
+
+# Application agent artifacts: tailored CVs, drafts, screenshots
+applications/
