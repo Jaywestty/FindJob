@@ -1,0 +1,107 @@
+# Job hunt autopilot
+
+`/jobhunt` runs the whole loop unattended: it starts the API, fetches fresh
+jobs, keeps the ones posted in the last 3 days, tailors a CV per job, applies
+in the browser, has a reviewer subagent check the application, submits it and
+records it in tracking.
+
+It is the autonomous sibling of [`/apply`](../.opencode/commands/apply.md):
+same runs and artifacts, no human gates (except the ones the browser forces).
+
+## Trigger
+
+In a new OpenCode session in the repo:
+
+```
+/jobhunt
+```
+
+or with a cap for this run:
+
+```
+/jobhunt 4
+```
+
+The command prompt lives in `.opencode/commands/jobhunt.md`; your personal
+answers (email, eligibility, age, notice, salary policy, limits) live in
+`agent_defaults.yaml` (gitignored - copy `agent_defaults.example.yaml`).
+
+## The queue
+
+`jobhunt.py queue` keeps a posting only when all of this holds:
+
+- posted within `hunt.days` (default 3) - inclusive: on Dec 14, Dec 11 still
+  counts, Dec 10 does not. Postings without a date are skipped.
+- not already applied to
+- no active run (`planned`, `running` or `waiting_for_user`)
+- not marked `[needs you]` in its notes
+
+It is sorted by match percentage, best first, and capped by
+`hunt.max_applications`.
+
+## The CLI
+
+The command and its subagents drive everything through `jobhunt.py` (which
+talks to the running API over HTTP):
+
+```bash
+uv run python jobhunt.py queue                 # what to apply to now
+uv run python jobhunt.py start --job 2613      # create run, fetch JD, requirements, brief
+uv run python jobhunt.py check-draft 4         # truthfulness guard on tailored_cv.yaml
+uv run python jobhunt.py advance 4             # run steps until the next handoff
+uv run python jobhunt.py advance 4 --decision approved
+uv run python jobhunt.py finish 4              # record a submitted application
+uv run python jobhunt.py needs-you --job 2613 --reason "email application"
+uv run python jobhunt.py status                # recent runs
+```
+
+`start` writes the tailoring brief; the agent writes
+`applications/run-<id>/tailored_cv.yaml`; `check-draft` must print SAFE
+before `advance` consumes it (a rejected draft fails the run permanently).
+
+## Subagent topology
+
+```
+/jobhunt (main agent)
+  |
+  +-- batch of up to `hunt.parallel` jobs
+        |
+        +-- apply subagent (one job)      prepare -> fill the form
+        |     +-- reviewer subagent       PASS/FAIL before submit
+        |     +-- submit -> jobhunt.py finish
+        |
+        +-- ...
+  |
+  +-- next batch until the queue is empty
+```
+
+Each apply subagent gets a self-contained prompt (no shared context), so it
+is told the repo path, the run id and every rule it must follow.
+
+## What is automatic and what is not
+
+Automatic: fetching, filtering, tailoring, ATS checking, cover letter,
+form filling, eligibility/age/salary/notice answers, consent boxes,
+submission, tracking.
+
+Still human, because no agent can do it honestly:
+
+- **Passwords and 2FA.** The Google account chooser is clicked for
+  `juwonfadairo13@gmail.com`, but a password or code prompt parks the job.
+- **Unknown required questions** that are not in the pack or defaults.
+- **Email-only applications.** The mail is drafted (`email.eml`) but cannot
+  be sent without your mail credentials, so they are parked as
+  `[needs you]`.
+- **Cloudflare / CAPTCHA walls** - parked, never retry-looped.
+
+Parked jobs show up in JobTool with `[needs you] <reason>` in their notes.
+
+## Safety rails
+
+- No job outside the 3-day window is touched.
+- One active run per job; duplicates are skipped.
+- A rejected CV draft fails the run instead of being applied.
+- Nothing is recorded as applied until the API's tracking step validates it.
+- You own the eligibility answers the agent fills in
+  (`agent_defaults.yaml`): they are attested on your behalf exactly as
+  written there.
