@@ -18,7 +18,8 @@ submitting the form.
 | 2 | CV tailoring from a structured base CV, ATS checks, cover letter | done (`feature/agent-workflow-phase-2`) |
 | 3 | Email route: draft with CV attached, person sends, tracking recorded | done (`feature/agent-workflow-phase-3`) |
 | 4 | Form routes: application pack, login handoff, submission handoff, tracking | done (`feature/agent-workflow-phase-4`) |
-| 5 | OpenCode `/apply` command, web UI for runs, docs | **this branch** |
+| 5 | OpenCode `/apply` command, web UI for runs, docs | done (`feature/agent-workflow-phase-5`) |
+| 6 | Autopilot: `/jobhunt` trigger, hunt CLI, subagent fan-out | **this branch** - see [JOBHUNT.md](JOBHUNT.md) |
 
 ## Principles
 
