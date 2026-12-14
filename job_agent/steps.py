@@ -392,7 +392,8 @@ class DraftEmail:
         ctx.data.update({"email_to": recipient, "email_subject": subject,
                          "email_eml": str(eml), "email_md": str(review),
                          "email_attachments": [Path(a).name
-                                               for a in attachments]})
+                                               for a in attachments],
+                         "application_channel": "email"})
         return StepResult(
             status="done",
             detail=f"drafted email to {recipient} with "
@@ -476,8 +477,9 @@ class RecordApplication:
         existing = (row.get("notes") or "").strip()
         if marker not in existing:
             cv = ctx.data.get("cv_docx") or "the run artifacts"
+            channel = ctx.data.get("application_channel") or "agent"
             line = (f"[{date.today().isoformat()}] Applied by {marker} "
-                    f"(email). CV: {cv}")
+                    f"({channel}). CV: {cv}")
             set_notes(ctx.db_path, int(job_id), (existing + "\n" + line).strip())
         mark_applied(ctx.db_path, int(job_id), True)
         return StepResult(status="done",
@@ -497,6 +499,137 @@ class RecordApplication:
         return Validation(True, "application recorded in tracking")
 
 
+class PrepareFormPack:
+    """Write the form field pack and the checklist for the application page.
+
+    The browser work itself is done by the person or the OpenCode agent;
+    this step makes it repeatable: what to fill, what to upload, which
+    questions must not be answered for you.
+    """
+
+    name = "prepare_form_pack"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        from .apply.form import COMMON_QUESTIONS, build_fields, render_pack_markdown
+        from .apply.portal import detect_platform, login_required, platform_info
+        from .cv.base import CVFormatError, load_base_cv
+
+        url = str(ctx.job.get("url") or "")
+        if not url:
+            return StepResult(
+                status="failed",
+                detail="The posting has no application URL to open")
+        try:
+            base = load_base_cv(ctx.base_cv_path)
+        except CVFormatError as exc:
+            return StepResult(status="failed", detail=str(exc))
+        platform = detect_platform(url)
+        info = platform_info(platform)
+        uploads = {
+            kind: str(path)
+            for kind, path in (("cv", ctx.data.get("cv_docx")),
+                               ("cover_letter", ctx.data.get("cover_docx")))
+            if path and Path(str(path)).is_file()
+        }
+        pack = {
+            "url": url,
+            "platform": platform,
+            "platform_label": info["label"],
+            "login_required": login_required(platform),
+            "fields": build_fields(base, ctx.job),
+            "uploads": uploads,
+            "ask_the_person": list(COMMON_QUESTIONS),
+        }
+        fields_path = _write_json(Path(ctx.artifacts_dir) / "form_fields.json",
+                                  pack)
+        pack_path = Path(ctx.artifacts_dir) / "application_pack.md"
+        pack_path.write_text(render_pack_markdown(pack), encoding="utf-8")
+        ctx.data.update({
+            "form_pack_path": str(pack_path),
+            "form_fields_path": str(fields_path),
+            "application_url": url,
+            "platform": platform,
+            "login_required": bool(pack["login_required"]),
+            "application_channel": "form",
+        })
+        return StepResult(
+            status="done",
+            detail=(f"pack for {info['label']}: {len(pack['fields'])} field(s), "
+                    f"{len(uploads)} upload(s)"
+                    + (", login expected" if pack["login_required"] else "")))
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        pack_path = Path(str(ctx.data.get("form_pack_path") or ""))
+        fields_path = Path(str(ctx.data.get("form_fields_path") or ""))
+        if not pack_path.is_file() or not fields_path.is_file():
+            return Validation(False, "the application pack was not written")
+        try:
+            pack = _read_json(fields_path)
+        except ValueError:
+            return Validation(False, "form_fields.json is not valid JSON")
+        if not (pack.get("fields") or {}).get("email"):
+            return Validation(False, "the pack has no email field")
+        return Validation(True, "application pack written")
+
+
+class AwaitLogin:
+    """Handoff: log in first, when the platform normally needs an account."""
+
+    name = "await_login"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        if not ctx.data.get("login_required"):
+            return StepResult(status="done",
+                              detail="No login expected for this platform")
+        platform = ctx.data.get("platform") or "the site"
+        url = ctx.data.get("application_url")
+        return StepResult(
+            status="waiting",
+            detail="Waiting for you to log in",
+            handoff=Handoff(
+                kind="login",
+                message=(f"Log in to {platform} at {url}. The fields and files "
+                         "are in application_pack.md. Approve when you are "
+                         "signed in."),
+                url=str(url) if url else None,
+            ),
+        )
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        if not ctx.data.get("login_required"):
+            return Validation(True, "login not required")
+        if ctx.data.get("decision") != "approved":
+            return Validation(False, "login was not confirmed")
+        return Validation(True, "logged in")
+
+
+class AwaitFormSubmission:
+    """Handoff: fill, review and submit the form, then confirm it here."""
+
+    name = "await_form_submission"
+
+    def execute(self, ctx: StepContext) -> StepResult:
+        url = ctx.data.get("application_url")
+        pack = ctx.data.get("form_pack_path") or "application_pack.md"
+        return StepResult(
+            status="waiting",
+            detail="Waiting for you to submit the application",
+            handoff=Handoff(
+                kind="submit_form",
+                message=(f"Fill the form at {url or 'the posting'} using "
+                         f"{pack}, review it and submit. Approve here "
+                         "afterwards and the application is recorded in "
+                         "tracking."),
+                url=str(url) if url else None,
+            ),
+        )
+
+    def validate(self, ctx: StepContext, result: StepResult) -> Validation:
+        if ctx.data.get("decision") != "approved":
+            return Validation(False, "form submission was not confirmed")
+        return Validation(True, "submission confirmed by the person")
+
+
 def default_registry() -> StepRegistry:
     """The registry the API uses; later phases extend this function."""
     registry = StepRegistry()
@@ -510,4 +643,7 @@ def default_registry() -> StepRegistry:
     registry.register(DraftEmail())
     registry.register(AwaitEmailSent())
     registry.register(RecordApplication())
+    registry.register(PrepareFormPack())
+    registry.register(AwaitLogin())
+    registry.register(AwaitFormSubmission())
     return registry
