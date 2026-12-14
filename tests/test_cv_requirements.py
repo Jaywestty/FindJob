@@ -2,7 +2,7 @@
 import unittest
 
 from job_agent.cv.requirements import Requirements, extract_requirements
-from tests.cv_samples import JD
+from tests.cv_samples import EMAIL_JD, JD
 
 
 class TestExtract(unittest.TestCase):
@@ -45,6 +45,11 @@ class TestExtract(unittest.TestCase):
         self.assertTrue(self.reqs.responsibilities[0].startswith("Design"))
         self.assertFalse(any("PostgreSQL" in line
                              for line in self.reqs.responsibilities))
+
+    def test_application_email_is_extracted(self):
+        self.assertEqual(self.reqs.emails, [])
+        reqs = extract_requirements(EMAIL_JD)
+        self.assertEqual(reqs.emails, ["jobs@acmecorp.com"])
 
     def test_empty_description_does_not_crash(self):
         reqs = extract_requirements("")
