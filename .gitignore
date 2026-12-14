@@ -27,5 +27,8 @@ config.local.yaml
 # Your master CV: the agent's source of truth, never committed
 base_cv.yaml
 
+# Personal answers for the automated hunt (/jobhunt)
+agent_defaults.yaml
+
 # Application agent artifacts: tailored CVs, drafts, screenshots
 applications/
