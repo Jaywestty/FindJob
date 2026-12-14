@@ -1,7 +1,8 @@
 import DOMPurify from 'dompurify'
 import { useEffect, useId, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type { JobDetail as Job } from '../api/client'
-import { useJob, useUpdateJob } from '../api/hooks'
+import { useCreateApplication, useJob, useUpdateJob } from '../api/hooks'
 import {
   formatDate,
   formatSalary,
@@ -139,6 +140,40 @@ function Tracking({ job }: { job: Job }) {
   )
 }
 
+function AgentAction({ job }: { job: Job }) {
+  const create = useCreateApplication()
+  const navigate = useNavigate()
+  return (
+    <section className="rounded-xl border border-line bg-well p-4">
+      <h3 className="text-sm font-semibold">Application agent</h3>
+      <p className="mt-1 text-xs text-muted">
+        Tailor your CV to this posting, check it for ATS, and prepare the application.
+      </p>
+      <Button
+        variant="primary"
+        className="mt-3 w-full"
+        disabled={create.isPending}
+        onClick={() =>
+          create.mutate(job.id, { onSuccess: (run) => navigate(`/applications/${run.id}`) })
+        }
+      >
+        {create.isPending ? (
+          <>
+            <Spinner /> Preparing…
+          </>
+        ) : (
+          'Prepare application'
+        )}
+      </Button>
+      {create.error && (
+        <p role="alert" className="mt-2 text-xs text-bad-text">
+          {create.error.message}
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function JobDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
   const { data: job, isPending, error, refetch } = useJob(id)
 
@@ -214,6 +249,8 @@ export function JobDetailPanel({ id, onClose }: { id: number; onClose: () => voi
             )}
 
             <Tracking key={job.id} job={job} />
+
+            <AgentAction job={job} />
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">Description</h3>
