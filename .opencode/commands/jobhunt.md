@@ -9,8 +9,9 @@ Read `docs/JOBHUNT.md`, `agent_defaults.yaml` and `docs/AGENT_WORKFLOW.md` befor
 ## 1. Bring everything up
 
 1. Check the API: `GET http://127.0.0.1:8000/api/health`. If it fails, start `uv run uvicorn api:app --host 127.0.0.1 --port 8000` in the background and wait until health answers.
-2. Refresh jobs: `POST /api/ingest`, then poll `GET /api/health` until `tasks.ingest.state` is not `running`.
-3. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>`. If it is empty, say so and stop.
+2. The moment health answers, bring up the web UI too: run `npm --prefix frontend run build` (a few seconds, keeps the served app current), then open `http://127.0.0.1:8000/applications` in the browser (browse tools, group `jobhunt`, keep the tab open) so the person watches every run as it happens.
+3. Refresh jobs: `POST /api/ingest`, then poll `GET /api/health` until `tasks.ingest.state` is not `running`.
+4. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>`. If it is empty, say so and stop.
 
 ## 2. Apply in batches
 
