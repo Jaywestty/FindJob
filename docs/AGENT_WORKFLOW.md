@@ -17,8 +17,8 @@ submitting the form.
 | 1 | PEV engine, run ledger, API endpoints, built-in `fetch_jd` + `await_plan_review` | done (`feature/agent-workflow-phase-1`) |
 | 2 | CV tailoring from a structured base CV, ATS checks, cover letter | done (`feature/agent-workflow-phase-2`) |
 | 3 | Email route: draft with CV attached, person sends, tracking recorded | done (`feature/agent-workflow-phase-3`) |
-| 4 | Form routes: application pack, login handoff, submission handoff, tracking | **this branch** |
-| 5 | OpenCode command wrapper, web UI, demo and docs | next |
+| 4 | Form routes: application pack, login handoff, submission handoff, tracking | done (`feature/agent-workflow-phase-4`) |
+| 5 | OpenCode `/apply` command, web UI for runs, docs | **this branch** |
 
 ## Principles
 
@@ -131,6 +131,19 @@ All under `/api` (see [API.md](API.md)):
 | `POST` | `/applications/{id}/cancel` | Stop a run, skip open steps |
 
 A waiting run answers `409` with the handoff (`kind`, `message`, `url`).
+
+## Driving it
+
+- **From OpenCode:** `/apply <job id or search phrase>` (defined in
+  `.opencode/commands/apply.md`) runs the whole loop, enforces the human
+  gates and reports the validated outcome.
+- **From the web app:** the **Applications** page (`/applications`) lists
+  runs, opens one into the step timeline with its handoff and event log,
+  and lets you run the next step, approve/reject a handoff or cancel the
+  run. **Prepare application** on a job's detail panel starts a run and
+  opens it.
+- The UI reuses the existing design tokens (`frontend/src/index.css`) and
+  shared components - no raw colours - so it matches the rest of JobTool.
 
 ## Step contract
 
