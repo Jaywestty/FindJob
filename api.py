@@ -823,6 +823,157 @@ def save_profile(proposal: ProfileProposal, background: BackgroundTasks,
             "proposal": data, "rescore_started": rescore_started}
 
 
+# --------------------------------------------------------------------------
+# Application agent: Plan -> Execute -> Validate runs over a tracked job.
+# The orchestrator owns the loop; these endpoints only translate HTTP to it
+# and map its errors to status codes. See docs/AGENT_WORKFLOW.md.
+# --------------------------------------------------------------------------
+
+class ApplicationStepOut(BaseModel):
+    id: int
+    name: str
+    position: int
+    status: str
+    detail: str | None = None
+    handoff: dict | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+class ApplicationEventOut(BaseModel):
+    id: int
+    step_id: int | None = None
+    event: str
+    detail: str | None = None
+    created_at: str | None = None
+
+
+class ApplicationRunOut(BaseModel):
+    id: int
+    job_id: int
+    job_title: str | None = None
+    job_company: str | None = None
+    route: str | None = None
+    status: str
+    current_step: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    finished_at: str | None = None
+
+
+class ApplicationRunDetailOut(ApplicationRunOut):
+    steps: list[ApplicationStepOut]
+    events: list[ApplicationEventOut]
+
+
+class ApplicationListOut(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    runs: list[ApplicationRunOut]
+
+
+class ApplicationCreateIn(BaseModel):
+    job_id: int
+    # Optional explicit plan; by default the route's template is used.
+    steps: list[str] | None = None
+
+
+class ApplicationAdvanceIn(BaseModel):
+    # None: normal progress. "approved": resume a waiting handoff.
+    # "rejected": cancel the run at that handoff.
+    decision: Literal["approved", "rejected"] | None = None
+
+
+_agent_registry = None  # lazily built StepRegistry (see job_agent.steps)
+
+
+def _agent():
+    """One Orchestrator per call: it reads db_path() each time, so tests and
+    a relocated database stay correct."""
+    global _agent_registry
+    if _agent_registry is None:
+        from job_agent.steps import default_registry
+        _agent_registry = default_registry()
+    from job_agent.orchestrator import Orchestrator
+    return Orchestrator(db_path(), _agent_registry)
+
+
+def _agent_http_error(exc: Exception) -> HTTPException:
+    """Map the orchestrator's errors to HTTP without leaking a traceback."""
+    from job_agent.orchestrator import (HandoffPending, NotFound, PlanError,
+                                        RunFinished)
+    if isinstance(exc, NotFound):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, HandoffPending):
+        return HTTPException(status_code=409, detail={
+            "message": str(exc), "handoff": exc.handoff})
+    if isinstance(exc, RunFinished):
+        return HTTPException(status_code=409, detail=str(exc))
+    if isinstance(exc, PlanError):
+        return HTTPException(status_code=422, detail=str(exc))
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/applications", status_code=201,
+             response_model=ApplicationRunDetailOut)
+def create_application(payload: ApplicationCreateIn) -> dict:
+    """Plan a run for a tracked job: snapshot it, detect the route and store
+    the ordered steps. Nothing is executed yet."""
+    from job_agent.orchestrator import AgentError
+    try:
+        return _agent().create(payload.job_id, payload.steps)
+    except AgentError as exc:
+        raise _agent_http_error(exc)
+
+
+@router.get("/applications", response_model=ApplicationListOut)
+def list_applications(status: str | None = None, job_id: int | None = None,
+                      limit: int = Query(50, ge=1, le=500),
+                      offset: int = Query(0, ge=0)) -> dict:
+    """Application runs, newest first, with the step a person should look
+    at next (current_step)."""
+    return _agent().list(status=status, job_id=job_id, limit=limit,
+                         offset=offset)
+
+
+@router.get("/applications/{run_id}", response_model=ApplicationRunDetailOut)
+def application_detail(run_id: int) -> dict:
+    """One run with its steps and its full event log."""
+    from job_agent.orchestrator import AgentError
+    try:
+        return _agent().get(run_id)
+    except AgentError as exc:
+        raise _agent_http_error(exc)
+
+
+@router.post("/applications/{run_id}/advance",
+             response_model=ApplicationRunDetailOut)
+def advance_application(run_id: int,
+                        payload: ApplicationAdvanceIn | None = None) -> dict:
+    """Execute and validate the next step (one step per call).
+
+    When a step is waiting for you, the run returns 409 with the handoff;
+    send {"decision": "approved"} to resume it (or "rejected" to cancel)."""
+    from job_agent.orchestrator import AgentError
+    decision = payload.decision if payload is not None else None
+    try:
+        return _agent().advance(run_id, decision)
+    except AgentError as exc:
+        raise _agent_http_error(exc)
+
+
+@router.post("/applications/{run_id}/cancel",
+             response_model=ApplicationRunDetailOut)
+def cancel_application(run_id: int) -> dict:
+    """Stop a run; pending and waiting steps become skipped."""
+    from job_agent.orchestrator import AgentError
+    try:
+        return _agent().cancel(run_id)
+    except AgentError as exc:
+        raise _agent_http_error(exc)
+
+
 app.include_router(router, prefix="/api")
 
 
