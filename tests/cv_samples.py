@@ -72,6 +72,10 @@ Responsibilities:
 - Review code and mentor engineers
 """
 
+# The same posting, applied to by email: the route detector and the
+# requirements extractor both have to find the address.
+EMAIL_JD = JD + "\nSend your CV to jobs@acmecorp.com to apply.\n"
+
 
 def base_cv() -> dict:
     """A fresh copy, so a test can mutate it without leaking into others."""
