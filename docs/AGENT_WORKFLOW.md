@@ -16,9 +16,9 @@ submitting the form.
 | --- | --- | --- |
 | 1 | PEV engine, run ledger, API endpoints, built-in `fetch_jd` + `await_plan_review` | done (`feature/agent-workflow-phase-1`) |
 | 2 | CV tailoring from a structured base CV, ATS checks, cover letter | done (`feature/agent-workflow-phase-2`) |
-| 3 | Email route: draft with CV attached, person sends, tracking recorded | **this branch** |
-| 4 | Browser form route (ATS first), login/CAPTCHA handoff | next |
-| 5 | OpenCode command wrapper, web UI, demo and docs | planned |
+| 3 | Email route: draft with CV attached, person sends, tracking recorded | done (`feature/agent-workflow-phase-3`) |
+| 4 | Form routes: application pack, login handoff, submission handoff, tracking | **this branch** |
+| 5 | OpenCode command wrapper, web UI, demo and docs | next |
 
 ## Principles
 
@@ -72,17 +72,28 @@ description (an address plus "send/email"), otherwise it is a portal.
 
 | Route | How applications happen | Pipeline |
 | --- | --- | --- |
-| `ats` | Greenhouse, Lever, Ashby, Workable, ... | fetch JD, requirements, tailor CV, ATS check, cover letter, review. Phase 4 adds form fill + submit handoff |
-| `email` | "Send your CV to ..." | the same pipeline, then a drafted `.eml` (CV + letter attached), a send handoff and recording the application |
-| `portal` | LinkedIn, Indeed, company site, Workday | the same pipeline, ending in review. Phase 4 adds login handoff + form fill |
+| `ats` | Greenhouse, Lever, Ashby, Workable, ... | CV pipeline, form pack, login gate (only if needed), submission handoff, tracking |
+| `email` | "Send your CV to ..." | CV pipeline, drafted `.eml` (CV + letter attached), send handoff, tracking |
+| `portal` | LinkedIn, Indeed, company site, Workday | CV pipeline, form pack, login gate, submission handoff, tracking |
 
 The email route plans `... -> draft_email -> await_email_sent ->
 record_application`: the agent writes `email.eml`, you open it in your mail
 client and send it, and only after you confirm does `record_application`
-set `applied` and append a note pointing at the run. `interview_status` is
-never touched by the agent - you update that yourself. Route-specific
-steps live in `ROUTE_STEPS` in `job_agent/orchestrator.py`; the CV
-pipeline is documented in [CV_TAILORING.md](CV_TAILORING.md).
+set `applied` and append a note pointing at the run.
+
+The form routes plan `... -> prepare_form_pack -> await_login ->
+await_form_submission -> record_application`. `prepare_form_pack` writes
+the fields, uploads and the questions you must answer yourself, and detects
+whether the platform (Greenhouse, Workday, LinkedIn, ...) normally asks for
+an account; `await_login` only pauses when it does. **The API does not
+drive a browser**: you or the OpenCode agent do the clicking, while the run
+parks at the handoffs and keeps the state. That keeps credentials out of
+JobTool and the submit decision with its owner.
+
+`interview_status` is never touched by the agent - you update that
+yourself. Route-specific steps live in `ROUTE_STEPS` in
+`job_agent/orchestrator.py`; the CV pipeline is documented in
+[CV_TAILORING.md](CV_TAILORING.md).
 
 ## Data model
 
@@ -100,8 +111,9 @@ Three tables in the same SQLite database, created on demand by
 Per-run artifacts live in `applications/run-<id>/` next to the database
 (gitignored): the JD snapshot, requirements, tailoring brief, tailored CV
 (md/txt/docx), ATS report and cover letter from Phase 2; the ready-to-send
-`email.eml` and its `email.md` review copy from Phase 3; screenshots in
-later phases. See [CV_TAILORING.md](CV_TAILORING.md).
+`email.eml` and its `email.md` review copy from Phase 3; `form_fields.json`
+and `application_pack.md` from Phase 4; screenshots in later phases. See
+[CV_TAILORING.md](CV_TAILORING.md).
 
 The job is **snapshotted into the run** when it is planned, so the daily
 purge deleting the posting cannot break an in-flight application.
