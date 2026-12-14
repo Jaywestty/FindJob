@@ -22,6 +22,7 @@ export function Logo() {
 
 const NAV = [
   { to: '/', label: 'Jobs', end: true },
+  { to: '/applications', label: 'Applications' },
   { to: '/applied', label: 'Applied' },
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/profile', label: 'Profile' },

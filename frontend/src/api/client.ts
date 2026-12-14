@@ -20,6 +20,17 @@ export type Proposal = Schemas['ProfileProposal']
 export type ProfileState = Schemas['ProfileStateOut']
 export type CvAnalysis = Schemas['CvAnalysisOut']
 export type JobUpdate = Schemas['JobUpdate']
+export type ApplicationRun = Schemas['ApplicationRunOut']
+export type ApplicationRunDetail = Schemas['ApplicationRunDetailOut']
+export type ApplicationList = Schemas['ApplicationListOut']
+export type ApplicationStep = Schemas['ApplicationStepOut']
+
+/** A step's handoff payload (stored as free-form JSON by the API). */
+export type Handoff = {
+  kind?: string
+  message?: string
+  url?: string | null
+}
 
 // Absolute base so the same code works in the browser and under jsdom tests.
 const baseUrl =

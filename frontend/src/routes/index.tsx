@@ -3,6 +3,7 @@ import { useProfile } from '../api/hooks'
 import { AppShell } from '../components/AppShell'
 import { ErrorState, Spinner } from '../components/ui'
 import { AppliedPage } from './Applied'
+import { ApplicationsPage } from './Applications'
 import { DashboardPage } from './Dashboard'
 import { JobsPage } from './Jobs'
 import { ProfilePage } from './Profile'
@@ -49,6 +50,8 @@ export const routes: RouteObject[] = [
             element: <JobsPage />,
             children: [{ index: true }, { path: 'jobs/:jobId' }],
           },
+          { path: 'applications', element: <ApplicationsPage /> },
+          { path: 'applications/:runId', element: <ApplicationsPage /> },
           { path: 'applied', element: <AppliedPage /> },
           { path: 'dashboard', element: <DashboardPage /> },
           { path: 'profile', element: <ProfilePage /> },
