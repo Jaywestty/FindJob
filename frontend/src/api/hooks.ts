@@ -15,6 +15,7 @@ import {
   api,
   ApiError,
   unwrap,
+  type ApplicationRunDetail,
   type CvAnalysis,
   type Health,
   type Job,
@@ -223,5 +224,91 @@ export function useSaveProfile() {
       void qc.invalidateQueries({ queryKey: ['health'] })
       void qc.invalidateQueries({ queryKey: ['filter-options'] })
     },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Application agent runs
+// ---------------------------------------------------------------------------
+
+export interface ApplicationFilters {
+  status?: string
+  job_id?: number
+}
+
+export function useApplications(filters: ApplicationFilters = {}) {
+  return useQuery({
+    queryKey: ['applications', filters],
+    queryFn: () => unwrap(api.GET('/api/applications', { params: { query: filters } })),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** One run. Polls while it is running so a long step's progress shows up. */
+export function useApplication(id: number | null) {
+  return useQuery({
+    queryKey: ['application', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/applications/{run_id}', { params: { path: { run_id: id! } } }),
+      ),
+    enabled: id !== null,
+    refetchInterval: (q) => (q.state.data?.status === 'running' ? 3000 : false),
+  })
+}
+
+/** A run can change the run itself, its list, the job (applied + notes are
+ *  written when a submission is recorded) and the dashboard. */
+function invalidateRun(qc: QueryClient, run?: ApplicationRunDetail) {
+  if (run) qc.setQueryData(['application', run.id], run)
+  void qc.invalidateQueries({ queryKey: ['applications'] })
+  void qc.invalidateQueries({ queryKey: ['jobs'] })
+  void qc.invalidateQueries({ queryKey: ['stats'] })
+  if (run) void qc.invalidateQueries({ queryKey: ['job', run.job_id] })
+}
+
+export function useCreateApplication() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: number) =>
+      unwrap(api.POST('/api/applications', { body: { job_id: jobId } })),
+    onSuccess: (run) => {
+      qc.setQueryData(['application', run.id], run)
+      void qc.invalidateQueries({ queryKey: ['applications'] })
+    },
+  })
+}
+
+/** Run the next step, or resume a handoff with a decision. */
+export function useAdvanceApplication() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      decision,
+    }: {
+      id: number
+      decision?: 'approved' | 'rejected'
+    }) =>
+      unwrap(
+        api.POST('/api/applications/{run_id}/advance', {
+          params: { path: { run_id: id } },
+          body: decision ? { decision } : {},
+        }),
+      ),
+    onSuccess: (run) => invalidateRun(qc, run),
+  })
+}
+
+export function useCancelApplication() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      unwrap(
+        api.POST('/api/applications/{run_id}/cancel', {
+          params: { path: { run_id: id } },
+        }),
+      ),
+    onSuccess: (run) => invalidateRun(qc, run),
   })
 }
