@@ -98,6 +98,20 @@ class TestHealthProgress(unittest.TestCase):
         api._set_progress("ingest", 9, 10, "save")
         self.assertNotIn("progress", api.tasks["ingest"])
 
+    def test_rescore_reports_progress(self):
+        api.tasks["rescore"] = {"state": "running", "started": 1.0}
+
+        def fake_rescore(*_args, progress=None, **_kwargs):
+            progress(2, 4, "score")
+            return {"scored": 4}
+
+        with mock.patch("job_match.scoring.rescore_all",
+                        side_effect=fake_rescore) as rescore, \
+                mock.patch.object(api, "_set_progress") as progress:
+            api._run_rescore(False)
+        rescore.assert_called_once()
+        progress.assert_called_with("rescore", 2, 4, "score")
+
 
 if __name__ == "__main__":
     unittest.main()
