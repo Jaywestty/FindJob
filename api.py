@@ -458,8 +458,12 @@ app.router.lifespan_context = _lifespan
 def _run_rescore(only_unscored: bool) -> None:
     try:
         from job_match.scoring import rescore_all
+
+        def on_progress(done: int, total: int, step: str) -> None:
+            _set_progress("rescore", done, total, step)
+
         stats = rescore_all(db_path(), str(BASE_DIR / "profile.yaml"),
-                            only_unscored=only_unscored)
+                            only_unscored=only_unscored, progress=on_progress)
         _task_finish("rescore", True, f"scored {stats['scored']} jobs")
     except Exception as exc:  # noqa: BLE001
         log.exception("Background rescore failed")
