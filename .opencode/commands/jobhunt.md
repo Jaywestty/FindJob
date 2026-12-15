@@ -19,7 +19,7 @@ Use `hunt.parallel` from `agent_defaults.yaml` (default 3). For each batch, spaw
 
 ### Subagent prompt (fill <id>, <run> after start, and the absolute repo path)
 
-You are the application agent for job <id> in the JobTool repo at C:\Users\Fadairo Oluwajuwon\Desktop\JobTool (Windows, PowerShell).
+You are the application agent for job <id> in the JobTool repo (the repository root is your working directory; on Windows use PowerShell).
 
 Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, and load the `cv-builder` skill with the skill tool - use its guidance for the CV.
 
@@ -34,16 +34,16 @@ Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, 
 - Open the application URL from `applications/run-<run>/application_pack.md` (browse tools, group `jobhunt`).
 - Fill the form from the pack plus `agent_defaults.yaml`:
   - "Authorized to work in <country>?" outside Nigeria: **No**. Visa sponsorship: **Yes**.
-  - Age range: **25-34** (born 2001-03-13).
+  - Age range: **`applicant.age_range`** (date of birth: `applicant.date_of_birth`) from `agent_defaults.yaml`.
   - Notice period: **2 weeks** (or Immediate where that option fits better).
   - Salary expectation: quickly research the realistic mid-level range for the role's region, then give the midpoint.
-  - Google account chooser or login: always select **juwonfadairo13@gmail.com**. NEVER type a password or a 2FA code - if one is asked for, park the job with `needs-you` and stop.
+  - Google account chooser or login: always select the account for **`applicant.email`** from `agent_defaults.yaml`. NEVER type a password or a 2FA code - if one is asked for, park the job with `needs-you` and stop.
   - Accept terms and consent checkboxes. Never fill hidden honeypot fields (for example "Company website").
 - Upload `applications/run-<run>/cv.docx`. Stage it in `%TEMP%` first: browse's file roots are the temp folder.
 - If a required question has no answer in the pack or `agent_defaults.yaml`, park the job with `needs-you` and stop.
 
 **3. Review before submitting**
-- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in C:\Users\Fadairo Oluwajuwon\Desktop\JobTool. Read applications/run-<run>/cv.md, ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned and honest (no invented facts), the ATS report has no errors, the uploaded file is this run's cv.docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled. Reply PASS or FAIL with reasons."
+- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read applications/run-<run>/cv.md, ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned and honest (no invented facts), the ATS report has no errors, the uploaded file is this run's cv.docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled. Reply PASS or FAIL with reasons."
 - If the reviewer says FAIL, fix it or park the job with `needs-you`. Only continue on PASS.
 
 **4. Submit and record**
