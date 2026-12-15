@@ -32,8 +32,10 @@ only then fetches and starts applying.
 
 ## Before the first run
 
-`/jobhunt` and `/apply` drive a real browser, so a fresh clone needs a little
-wiring once:
+On a clean machine just run `/jobhunt`: it starts the app, asks you to upload
+your CV in the web UI, then interviews you for the answers below and saves
+them once. `/apply` and `/jobhunt` drive a real browser, so a fresh clone
+needs a little wiring:
 
 - **An agent** - OpenCode picks the commands up from `.opencode/commands/`;
   other harnesses get the same two commands as skills from
@@ -45,11 +47,13 @@ wiring once:
   Skills standard: `.agents/skills/cv-builder/` for most harnesses
   (OpenCode, Codex, Cursor, Gemini CLI, ...), mirrored in
   `.claude/skills/` for Claude Code. Your agent loads it automatically.
-- **Your answers** - copy `agent_defaults.example.yaml` to
-  `agent_defaults.yaml` and fill in your email, age, eligibility, notice
-  period and limits. It is gitignored and never shared.
-- **Your CV** - `base_cv.yaml`, the master CV the tailoring starts from (see
-  `base_cv.example.yaml`, or run the web app onboarding first).
+- **Your answers** - `/jobhunt` asks for them and writes
+  `agent_defaults.yaml` (email, age, eligibility, notice period, limits). You
+  can also copy `agent_defaults.example.yaml` and fill it in yourself. It is
+  gitignored and never shared.
+- **Your CV** - `base_cv.yaml`, the master CV the tailoring starts from:
+  `/jobhunt` drafts it from your uploaded CV for you to correct (or see
+  `base_cv.example.yaml`).
 - **Dependencies** - `uv sync`, and `npm --prefix frontend ci` once (the
   command rebuilds the web UI itself).
 
