@@ -7,6 +7,7 @@ final = clamp(base + title_boost + keyword_boost + worldwide_boost
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 import numpy as np
 
@@ -56,10 +57,13 @@ def score_job(base: float, title: str | None, description: str | None,
 def rescore_all(db_path: str, profile_path: str = "profile.yaml",
                 only_unscored: bool = False,
                 limit: int | None = None,
-                batch_size: int = 64) -> dict:
+                batch_size: int = 64,
+                progress: Callable[[int, int, str], None] | None = None
+                ) -> dict:
     """Score jobs and store match_percentage. No ingestion involved.
 
     only_unscored=False re-scores every row (full refresh after profile edits).
+    progress(done, total, step) is called as rows are scored, for the UI.
     Returns stats: scored count, mean match, model name.
     """
     profile = load_profile(profile_path)
@@ -82,11 +86,14 @@ def rescore_all(db_path: str, profile_path: str = "profile.yaml",
         bases[i] = 0.0
 
     scores: dict[str, float] = {}
-    for row, base in zip(rows, bases):
+    total = len(rows)
+    for i, (row, base) in enumerate(zip(rows, bases), start=1):
         detail = score_job(base, row["title"], row["description"],
                            row["location"], bool(row["is_remote"]), profile,
                            row.get("remote_scope", ""))
         scores[row["url"]] = detail["match_percentage"]
+        if progress:
+            progress(i, total, "score")
     updated = save_scores(db_path, scores)
     mean_match = round(float(np.mean(list(scores.values()))), 1) if scores else 0.0
     return {"scored": updated, "mean_match": mean_match,
