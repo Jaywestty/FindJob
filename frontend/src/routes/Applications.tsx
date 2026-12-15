@@ -84,10 +84,10 @@ export function ApplicationsPage() {
   return (
     <div
       className={cx(
-        'grid items-start gap-6',
+        'grid items-start gap-4 sm:gap-6',
         selected === null
           ? 'grid-cols-1'
-          : 'grid-cols-[minmax(0,1fr)_minmax(380px,460px)]',
+          : 'grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]',
       )}
     >
       <section aria-labelledby="runs-heading" className="min-w-0">

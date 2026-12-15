@@ -25,6 +25,12 @@ WELCOME_MESSAGE = (
 )
 
 
+def _redact(text: object, bot_token: str) -> str:
+    """Never let the bot token (it is part of the URL) reach a log line."""
+    value = str(text)
+    return value.replace(bot_token, "<redacted>") if bot_token else value
+
+
 def _post(bot_token: str, chat_id: str, text: str) -> bool:
     """POST one message; log (never raise) on failure. Returns success."""
     try:
@@ -41,7 +47,8 @@ def _post(bot_token: str, chat_id: str, text: str) -> bool:
             return False
         return True
     except Exception as exc:  # noqa: BLE001
-        log.error("Telegram send failed: %s: %s", type(exc).__name__, exc)
+        log.error("Telegram send failed: %s",
+                  _redact(f"{type(exc).__name__}: {exc}", bot_token))
         return False
 
 

@@ -17,13 +17,15 @@ from tests.cv_samples import BASE_CV
 
 
 def _job(n: int, days_ago: int | None = 1, match: float = 50.0,
-         applied: bool = False, notes: str | None = None) -> dict:
+         applied: bool = False, notes: str | None = None,
+         remote_scope: str = "") -> dict:
     posted = (None if days_ago is None else
               (date.today() - timedelta(days=days_ago)).isoformat()
               + "T10:00:00+00:00")
     return {"id": n, "title": f"Job {n}", "company": "Acme",
             "location": "Remote", "posted_date": posted,
-            "match_percentage": match, "applied": applied, "notes": notes}
+            "match_percentage": match, "applied": applied, "notes": notes,
+            "remote_scope": remote_scope}
 
 
 class FakeClient:
@@ -100,6 +102,17 @@ class TestQueue(unittest.TestCase):
                              _job(3, match=50)])
         found = hunt.eligible_jobs(client, limit=2)
         self.assertEqual([j["id"] for j in found], [2, 3])
+
+    def test_min_match_keeps_weak_jobs_out(self):
+        client = FakeClient([_job(1, match=4), _job(2, match=55)])
+        self.assertEqual(
+            [j["id"] for j in hunt.eligible_jobs(client, min_match=40)], [2])
+
+    def test_restricted_remote_jobs_are_not_queued(self):
+        client = FakeClient([_job(1, remote_scope="worldwide"),
+                             _job(2, remote_scope="restricted"),
+                             _job(3, remote_scope="unknown")])
+        self.assertEqual([j["id"] for j in hunt.eligible_jobs(client)], [1, 3])
 
 
 class _Artifacts(unittest.TestCase):
@@ -198,6 +211,23 @@ class TestFinishAndPark(unittest.TestCase):
         run = hunt.finish_application(client, 1)
         self.assertEqual(run["status"], "completed")
         self.assertEqual(client.calls[0], ("advance", 1, "approved", "running"))
+
+    def test_finish_approves_every_waiting_gate(self):
+        class TwoGates(FakeClient):
+            def advance(self, run_id, decision=None):
+                status = self.script.pop(0)
+                run = {**self.run_rows[run_id], "status": status}
+                self.run_rows[run_id] = run
+                self.calls.append(("advance", run_id, decision, status))
+                return run
+
+        client = TwoGates(runs=[{"id": 1, "job_id": 5,
+                                 "status": "waiting_for_user"}])
+        client.script = ["waiting_for_user", "running", "completed"]
+        run = hunt.finish_application(client, 1)
+        self.assertEqual(run["status"], "completed")
+        approvals = [c for c in client.calls if c[2] == "approved"]
+        self.assertEqual(len(approvals), 2, client.calls)
 
     def test_park_job_appends_and_keeps_notes(self):
         client = FakeClient([_job(3, notes="Recruiter: Ada")])

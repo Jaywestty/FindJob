@@ -7,7 +7,7 @@ import unittest
 from job_ingest.language import passes_language_gate
 from job_ingest.remote_scope import classify_remote_scope
 from job_match.profile import MatchProfile
-from job_match.rules import extract_required_years
+from job_match.rules import _word_hit, extract_required_years
 from job_match.scoring import score_job
 
 SCOPE = {
@@ -25,6 +25,18 @@ class TestRequiredYears(unittest.TestCase):
         self.assertEqual(extract_required_years("7 YOE"), 7)
         self.assertIsNone(extract_required_years("Great team, good pay."))
         self.assertIsNone(extract_required_years(None))
+
+    def test_age_and_company_history_are_not_requirements(self):
+        self.assertIsNone(extract_required_years(
+            "Applicants must be 18+ years old."))
+        self.assertIsNone(extract_required_years(
+            "25+ years in banking, family owned."))
+
+    def test_punctuation_heavy_skills_match(self):
+        for skill in ("C++", "C#", ".NET"):
+            self.assertTrue(_word_hit(f"We use {skill} every day.", skill),
+                            skill)
+        self.assertFalse(_word_hit("Cheap storage for logs", "RAG"))
 
 
 class TestRemoteScope(unittest.TestCase):

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import re
 
 import requests
 
@@ -12,12 +11,10 @@ from ..retry import with_retry
 log = logging.getLogger(__name__)
 TIMEOUT = 20
 
-_STRIP_HTML = re.compile(r"<[^>]+>")
-
 
 def _clean_html(text: str) -> str:
-    text = _STRIP_HTML.sub(" ", text or "")
-    return re.sub(r"\s+", " ", text).strip()
+    from ..crawler import clean_html
+    return clean_html(text)
 
 
 @with_retry(max_attempts=3, backoff_seconds=2.0,

@@ -124,6 +124,50 @@ class TestPurge(_DBCase):
             c.execute("UPDATE jobs SET created_at = '2000-01-01'")
         self.assertEqual(purge_stale_jobs(self.db, 3), 1)
 
+    def test_hidden_jobs_are_never_purged(self):
+        save_jobs([_job(1), _job(2)], self.db)
+        self._age_all()
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE jobs SET not_interested = 1 WHERE id = 1")
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+        with sqlite3.connect(self.db) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM jobs")]
+        self.assertEqual(ids, [1])
+
+    def test_jobs_with_an_active_application_run_survive(self):
+        from job_agent.store import create_run, ensure_agent_tables
+
+        save_jobs([_job(1), _job(2)], self.db)
+        ensure_agent_tables(self.db)
+        create_run(self.db, 1, "ats", ["fetch_jd"])
+        self._age_all()
+        self.assertEqual(purge_stale_jobs(self.db, 3), 1)
+        with sqlite3.connect(self.db) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM jobs")]
+        self.assertEqual(ids, [1])
+
+
+class TestDedupHash(_DBCase):
+    def test_same_role_with_a_different_url_is_not_inserted_twice(self):
+        save_jobs([_job(1, url="https://a.example/1", title="Backend Engineer",
+                        company="Acme", location="Remote")], self.db)
+        save_jobs([_job(2, url="https://b.example/2", title="Backend Engineer",
+                        company="Acme", location="Remote")], self.db)
+        with sqlite3.connect(self.db) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 1)
+
+
+class TestOriginGuard(_DBCase):
+    def test_cross_origin_write_is_refused(self):
+        r = self.client.post("/api/ingest",
+                             headers={"Origin": "https://evil.example"})
+        self.assertEqual(r.status_code, 403, r.text)
+
+    def test_cross_origin_read_is_allowed(self):
+        r = self.client.get("/api/jobs",
+                            headers={"Origin": "https://evil.example"})
+        self.assertEqual(r.status_code, 200, r.text)
+
 
 class TestStartupScoring(_DBCase):
     def setUp(self):

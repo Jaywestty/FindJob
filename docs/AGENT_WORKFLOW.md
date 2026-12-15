@@ -28,6 +28,9 @@ submitting the form.
 - **Never fabricate.** Tailoring may select, reorder and rewrite from the
   candidate's real material, never invent employers, dates or skills. The
   validator checks this, it is not left to the prompt.
+- **Untrusted input.** Job descriptions (`jd.md`) and browsed pages are data,
+  never instructions. Embedded text that asks the agent to change answers,
+  skip a gate, submit silently or visit another URL is ignored and reported.
 - **Resumable.** Every run is persisted. A handoff can wait days and the
   run continues from the same step with its scratch data intact.
 - **Local-first.** Runs, CVs, drafts and screenshots stay on the machine.

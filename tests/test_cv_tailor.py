@@ -158,6 +158,14 @@ class TestDraft(unittest.TestCase):
         self.assertTrue(any("invents number" in v
                             for v in validate_draft(self.base, draft)))
 
+    def test_summary_may_not_invent_an_employer_or_degree(self):
+        draft = self._draft(
+            summary="At Google, I led a team. I also hold an MBA.")
+        violations = validate_draft(self.base, draft)
+        self.assertTrue(any("organization" in v for v in violations),
+                        violations)
+        self.assertTrue(any("degree" in v for v in violations), violations)
+
     def test_too_long_summary_is_rejected(self):
         draft = self._draft(summary="Python. " * 200)
         self.assertTrue(any("700" in v for v in validate_draft(self.base, draft)))

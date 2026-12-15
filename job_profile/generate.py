@@ -277,6 +277,7 @@ def build_files(p: dict) -> tuple[dict, dict]:
     local_cfg = {
         "search_terms": list(p["search_terms"]),
         "locations": locations,
+        "open_to_remote": bool(p.get("open_to_remote", True)),
         "role_categories": role_categories,
         "seniority_filter": sen,
         "remote_scope": _remote_scope(countries),
@@ -341,8 +342,29 @@ def _dump(header: str, data: dict) -> str:
         data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=88)
 
 
+def _preserve_unknown(existing: object, generated: dict) -> dict:
+    """Keep hand-added keys (retention_days, custom sections) on re-onboard.
+
+    Onboarding regenerates the settings it owns; anything it does not know
+    about is the person's own configuration and must survive the rewrite.
+    """
+    if not isinstance(existing, dict):
+        return dict(generated)
+    out = dict(generated)
+    for key, value in existing.items():
+        if key not in out:
+            out[key] = value
+        elif isinstance(out[key], dict) and isinstance(value, dict):
+            out[key] = _preserve_unknown(value, out[key])
+    return out
+
+
 def save_proposal(p: dict, base_dir: str | Path) -> dict[str, str]:
-    """Write both files (backing up existing ones to *.bak). Returns paths."""
+    """Write both files (backing up existing ones to *.bak). Returns paths.
+
+    Unknown keys already in an existing file are preserved, so a re-run of
+    onboarding cannot wipe hand-written settings such as retention_days.
+    """
     problems = validate_proposal(p)
     if problems:
         raise ValueError("; ".join(problems))
@@ -353,6 +375,12 @@ def save_proposal(p: dict, base_dir: str | Path) -> dict[str, str]:
                                (LOCAL_CONFIG_FILE, _LOCAL_HEADER, local_cfg)):
         path = base / name
         if path.exists():
+            try:
+                existing = yaml.safe_load(
+                    path.read_text(encoding="utf-8")) or {}
+            except (OSError, yaml.YAMLError):
+                existing = {}
+            data = _preserve_unknown(existing, data)
             shutil.copy2(path, path.with_name(path.name + ".bak"))
         path.write_text(_dump(header, data), encoding="utf-8")
         out[name] = str(path)

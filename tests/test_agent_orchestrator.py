@@ -183,6 +183,18 @@ class TestExecuteValidate(_Case):
         self.assertEqual(run["status"], "completed")
         self.assertTrue(all(s["status"] == "done" for s in run["steps"]))
 
+    def test_step_left_running_by_a_crash_is_picked_up_again(self):
+        from job_agent import store
+
+        run = self.agent.create(1, ["done", "after_wait"])
+        store.start_step(self.db, run["steps"][0]["id"])  # process died here
+        run = self.agent.advance(run["id"])
+        self.assertEqual(run["steps"][0]["status"], "done")
+        self.assertEqual(run["steps"][1]["status"], "pending")
+        events = store.get_events(self.db, run["id"])
+        self.assertTrue(any(e["event"] == "step_resumed" for e in events),
+                        [e["event"] for e in events])
+
     def test_advance_after_terminal_run_is_rejected(self):
         run = self.agent.create(1, ["done"])
         run = self.agent.advance(run["id"])

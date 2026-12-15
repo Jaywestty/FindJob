@@ -65,13 +65,18 @@ def is_needs_you(job: dict[str, Any]) -> bool:
 
 def eligible_jobs(client: HuntClient, days: int = 3,
                   today: date | None = None,
-                  limit: int = 50) -> list[dict[str, Any]]:
+                  limit: int = 50,
+                  min_match: float = 0.0) -> list[dict[str, Any]]:
     """Fresh, unapplied jobs with no active run and no "needs you" mark,
     best match first.
 
     "Within N days" is inclusive: on Dec 14 a job posted Dec 11 still
     counts, Dec 10 does not. Jobs with no posting date are skipped - there
     is no way to know they are fresh.
+
+    Jobs below ``min_match`` and remote postings classified as restricted
+    (not open to the applicant's location) are not worth an application, so
+    they never enter the queue.
     """
     today = today or date.today()
     cutoff = today - timedelta(days=days)
@@ -81,6 +86,10 @@ def eligible_jobs(client: HuntClient, days: int = 3,
     for job in data.get("jobs", []):
         if (job.get("applied") or job.get("not_interested")
                 or int(job["id"]) in busy or is_needs_you(job)):
+            continue
+        if float(job.get("match_percentage") or 0) < float(min_match):
+            continue
+        if str(job.get("remote_scope") or "").strip().lower() == "restricted":
             continue
         posted = posted_day(job)
         if posted is None or posted < cutoff:
@@ -171,11 +180,19 @@ def advance_until(client: HuntClient, run_id: int, decision: str | None = None,
     return run
 
 
-def finish_application(client: HuntClient, run_id: int) -> dict[str, Any]:
-    """After the application was actually sent/submitted: approve the
-    handoff and let record_application update tracking."""
+def finish_application(client: HuntClient, run_id: int,
+                       max_handoffs: int = 6) -> dict[str, Any]:
+    """After the application was actually sent/submitted: approve every
+    remaining handoff and let record_application update tracking.
+
+    A run may pause at more than one gate (CV review, then login, then the
+    final submission), so approving only the first one left the run waiting
+    and never recorded the application.
+    """
     run = client.run(run_id)
-    if run.get("status") == "waiting_for_user":
+    for _ in range(max_handoffs):
+        if run.get("status") != "waiting_for_user":
+            break
         run = client.advance(run_id, "approved")
     return advance_until(client, run_id)
 

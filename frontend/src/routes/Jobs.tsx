@@ -235,7 +235,8 @@ export function JobsPage() {
   } else {
     body = (
       <div className="overflow-hidden rounded-xl border border-line bg-panel">
-        <table className="w-full table-fixed text-left text-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] table-fixed text-left text-sm">
           <thead className="border-b border-line text-xs text-faint">
             <tr>
               <th scope="col" className="w-20 px-4 py-2.5 font-medium">Match</th>
@@ -313,7 +314,8 @@ export function JobsPage() {
             ))}
           </tbody>
         </table>
-        <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-[13px] text-muted">
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[13px] text-muted">
           <span>
             {first}–{last} of {total.toLocaleString()}
           </span>
@@ -344,10 +346,8 @@ export function JobsPage() {
   return (
     <div
       className={cx(
-        'grid items-start gap-6',
-        selected === null
-          ? 'grid-cols-[220px_minmax(0,1fr)]'
-          : 'grid-cols-[220px_minmax(0,1fr)_minmax(380px,460px)]',
+        'grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)]',
+        selected !== null && 'xl:grid-cols-[220px_minmax(0,1fr)_minmax(380px,460px)]',
       )}
     >
       <Filters state={state} update={update} reset={reset} />

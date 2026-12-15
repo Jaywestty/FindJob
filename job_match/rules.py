@@ -19,24 +19,42 @@ _YEARS_PATTERNS = [
     re.compile(r"(?:experience|exp\b).{0,30}?(\d+)\s*years?", re.IGNORECASE),
     re.compile(r"(\d+)\s*yoe\b", re.IGNORECASE),
 ]
+# "18+ years old" is an age, not a requirement; "25+ years in banking" is
+# company history. Neither should trigger the experience penalty.
+_AGE_RE = re.compile(r"\b\d{1,2}\s*\+?\s*years?\s+(?:old|of\s+age)\b",
+                     re.IGNORECASE)
+_IRRELEVANT_YEARS_RE = re.compile(
+    r"\b\d{1,2}\s*\+?\s*years?\s+(?:in|of)\s+"
+    r"(?:banking|business|operation|industry|the\s+industry)\b",
+    re.IGNORECASE)
+_MAX_PLAUSIBLE_YEARS = 20
 
 
 def extract_required_years(description: str | None) -> int | None:
-    """Max years-of-experience mentioned, or None if none found."""
+    """Max plausible years-of-experience mentioned, or None if none found."""
     text = str(description or "")
     if not text.strip():
         return None
+    text = _AGE_RE.sub(" ", text)
+    text = _IRRELEVANT_YEARS_RE.sub(" ", text)
     found: list[int] = []
     for pat in _YEARS_PATTERNS:
         for m in pat.finditer(text):
-            found.extend(int(g) for g in m.groups() if g is not None and g.isdigit())
+            found.extend(int(g) for g in m.groups()
+                         if g is not None and g.isdigit())
+    found = [n for n in found if 0 < n <= _MAX_PLAUSIBLE_YEARS]
     return max(found) if found else None
 
 
 def _word_hit(haystack: str, needle: str) -> bool:
-    # Whole-word match so "RAG" doesn't hit "storage", etc.
-    return re.search(r"\b" + re.escape(needle) + r"\b", haystack,
-                     re.IGNORECASE) is not None
+    # Whole-token match that treats punctuation as a boundary, so "C++",
+    # "C#" and ".NET" hit while "RAG" still does not hit "storage".
+    needle = str(needle or "").strip()
+    if not needle:
+        return False
+    pattern = (r"(?<![A-Za-z0-9_])" + re.escape(needle)
+               + r"(?![A-Za-z0-9_])")
+    return re.search(pattern, haystack, re.IGNORECASE) is not None
 
 
 def title_boost(title: str | None, profile: MatchProfile) -> tuple[float, str | None]:

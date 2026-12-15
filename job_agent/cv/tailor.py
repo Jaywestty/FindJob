@@ -20,10 +20,8 @@ from typing import Any
 
 import yaml
 
-from job_profile.analyze import count_skills
-
 from .base import (BaseCV, Bullet, Contact, Education, Project, SkillGroup,
-                   mentions, numbers_in)
+                   claim_problems, mentions, numbers_in)
 from .requirements import Requirements
 
 MAX_BULLETS_PER_ROLE = 4
@@ -279,28 +277,14 @@ def load_draft(path: str | Path) -> dict[str, Any] | None:
     return raw
 
 
-def _unknown_skills(base: BaseCV, text: str) -> list[str]:
-    return [name for name, _count in count_skills(text)
-            if not base.knows_skill(name)]
-
-
 def _check_claim(where: str, text: Any, base: BaseCV,
                  allowed_numbers: set[str] | None = None) -> list[str]:
-    """Facts in a free-text claim must already exist in the base CV."""
-    if not isinstance(text, str) or not text.strip():
-        return [f"{where}: must be non-empty text"]
-    problems: list[str] = []
-    allowed = base.numbers() if allowed_numbers is None else allowed_numbers
-    invented = numbers_in(text) - allowed
-    if invented:
-        problems.append(
-            f"{where}: invents number(s) {', '.join(sorted(invented))}")
-    unknown = _unknown_skills(base, text)
-    if unknown:
-        problems.append(
-            f"{where}: mentions skill(s) not in your base CV: "
-            + ", ".join(unknown))
-    return problems
+    """Facts in a free-text claim must already exist in the base CV.
+
+    This covers numbers, skills, employers/schools and degree levels, so a
+    summary cannot quietly promote someone to "MBA at Google".
+    """
+    return claim_problems(where, text, base, allowed_numbers=allowed_numbers)
 
 
 def validate_draft(base: BaseCV, draft: dict[str, Any]) -> list[str]:

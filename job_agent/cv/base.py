@@ -219,6 +219,122 @@ class BaseCV:
         text = self.plain_text()
         return any(mentions(text, spelling) for spelling in spellings)
 
+    def organizations(self) -> list[str]:
+        """Every employer/school/project/certification the CV proves."""
+        out = [r.company for r in self.experience if r.company]
+        out += [e.school for e in self.education if e.school]
+        out += [p.name for p in self.projects if p.name]
+        out += list(self.certifications)
+        return out
+
+    def degree_levels(self) -> set[str]:
+        """Education levels the CV proves (bachelor/master/doctorate)."""
+        levels: set[str] = set()
+        for edu in self.education:
+            levels |= _degree_levels_in(edu.degree)
+        return levels
+
+
+# --------------------------------------------------------------------------
+# Truthfulness checks for free text (summary, headline, cover letter)
+# --------------------------------------------------------------------------
+
+_DEGREE_WORDS = {
+    "bsc": "bachelor", "b.sc": "bachelor", "bs": "bachelor",
+    "b.s": "bachelor", "ba": "bachelor", "b.a": "bachelor",
+    "bachelor": "bachelor", "bachelors": "bachelor", "bachelor's": "bachelor",
+    "msc": "master", "m.sc": "master", "ms": "master", "m.s": "master",
+    "ma": "master", "m.a": "master", "master": "master",
+    "masters": "master", "master's": "master", "mba": "master",
+    "phd": "doctorate", "ph.d": "doctorate", "doctorate": "doctorate",
+    "doctoral": "doctorate",
+}
+_DEGREE_RE = re.compile(
+    r"\b(?:BSc|B\.Sc|BS|B\.S|BA|B\.A|Bachelor(?:'s)?|MSc|M\.Sc|MS|M\.S|"
+    r"MA|M\.A|Master(?:'s)?|MBA|PhD|Ph\.D|Doctorate|Doctoral)\b",
+    re.IGNORECASE)
+# "worked at Google", "role at Acme", "experience with Stripe"...
+_ORG_AFTER_ROLE_RE = re.compile(
+    r"\b(?:work(?:ed|ing)?|employed|employment|role|position|job|"
+    r"experience)\b[^.\n]{0,60}?\b(?:at|with|for)\s+"
+    r"([A-Z][\w&'’#+-]*(?:\s+[A-Z][\w&'’#+-]*){0,4})")
+# "At Google, I..." (a sentence opening with the employer).
+_ORG_SENTENCE_START_RE = re.compile(
+    r"\bAt\s+([A-Z][\w&'’#+-]*(?:\s+[A-Z][\w&'’#+-]*){0,4})\s*,?\s*"
+    r"(?:I|we|my|our)\b")
+_SCHOOL_RE = re.compile(
+    r"\b([A-Z][\w&'’#+-]*(?:\s+(?:[A-Z][\w&'’#+-]*|of|the|and)){0,6}\s+"
+    r"(?:University|College|Institute|School|Polytechnic|Academy))\b")
+
+
+def _norm_claim(text: object) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip(" .,;:()[]").lower()
+
+
+def _degree_levels_in(text: object) -> set[str]:
+    levels: set[str] = set()
+    for match in _DEGREE_RE.finditer(str(text or "")):
+        level = _DEGREE_WORDS.get(_norm_claim(match.group(0)))
+        if level:
+            levels.add(level)
+    return levels
+
+
+def claim_problems(where: str, text: object, base: BaseCV,
+                   allowed_numbers: set[str] | None = None,
+                   extra_organizations: tuple[str, ...] = ()) -> list[str]:
+    """Free text may only claim facts the base CV already proves.
+
+    Checks numbers, skills, employers/schools and degree levels. A cover
+    letter or draft summary that says "at Google" or "MBA" fails unless the
+    base CV contains that employer or degree.
+    """
+    from job_profile.analyze import count_skills
+
+    if not isinstance(text, str) or not text.strip():
+        return [f"{where}: must be non-empty text"]
+    problems: list[str] = []
+    allowed = base.numbers() if allowed_numbers is None else allowed_numbers
+    invented = numbers_in(text) - allowed
+    if invented:
+        problems.append(
+            f"{where}: invents number(s) {', '.join(sorted(invented))}")
+
+    unknown = [name for name, _count in count_skills(text)
+               if not base.knows_skill(name)]
+    if unknown:
+        problems.append(
+            f"{where}: mentions skill(s) not in your base CV: "
+            + ", ".join(unknown))
+
+    known = {_norm_claim(x) for x in base.organizations()}
+    known |= {_norm_claim(x) for x in extra_organizations if x}
+    known |= {_norm_claim(x) for x in base.contact.links}
+    base_text = _norm_claim(base.plain_text())
+    claimed: list[str] = []
+    for pattern in (_ORG_AFTER_ROLE_RE, _ORG_SENTENCE_START_RE, _SCHOOL_RE):
+        for match in pattern.finditer(text):
+            candidate = _norm_claim(match.group(1))
+            if not candidate or candidate in known or candidate in base_text:
+                continue
+            # Sentence-opening months and generic nouns are not employers.
+            if candidate in {"the", "this", "that", "my", "our", "i"}:
+                continue
+            if candidate not in claimed:
+                claimed.append(candidate)
+    if claimed:
+        problems.append(
+            f"{where}: mentions organization(s) not in your base CV: "
+            + ", ".join(claimed))
+
+    proven = base.degree_levels()
+    missing = _degree_levels_in(text) - proven
+    if missing:
+        problems.append(
+            f"{where}: claims a {'/'.join(sorted(missing))} degree that is "
+            "not in your base CV")
+    return problems
+
 
 # --------------------------------------------------------------------------
 # Parsing

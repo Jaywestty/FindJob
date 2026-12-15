@@ -36,6 +36,9 @@ _CV_STEPS: tuple[str, ...] = (
     "tailor_cv",
     "ats_check",
     "write_cover_letter",
+    # The documented gate: a person (in /apply) or the reviewer subagent
+    # (in /jobhunt) must approve the CV before any form is prepared.
+    "await_cv_review",
 )
 _FORM_STEPS: tuple[str, ...] = (
     *_CV_STEPS, "prepare_form_pack", "await_login", "await_form_submission",
@@ -221,7 +224,9 @@ class Orchestrator:
                           data=dict(run["data"]))
         store.set_run_status(self.db_path, run["id"], "running")
         store.start_step(self.db_path, step_row["id"])
-        store.add_event(self.db_path, run["id"], "step_started",
+        event = ("step_resumed" if step_row.get("status") == "running"
+                 else "step_started")
+        store.add_event(self.db_path, run["id"], event,
                         step_row["name"], step_id=step_row["id"])
 
         try:

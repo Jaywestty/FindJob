@@ -152,7 +152,10 @@ def init_db(db_path: str) -> None:
 def save_jobs(jobs: list[Job], db_path: str) -> tuple[int, int]:
     """Insert new jobs; for URLs already stored, only mark them as seen
     again (last_seen_at), so still-listed postings survive the purge.
-    Returns (inserted, skipped)."""
+
+    Cross-board duplicates are caught by dedup_hash even when their URLs
+    differ: the first row wins and later copies only refresh its
+    last_seen_at. Returns (inserted, skipped)."""
     if not jobs:
         return 0, 0
     init_db(db_path)
@@ -174,6 +177,15 @@ def save_jobs(jobs: list[Job], db_path: str) -> tuple[int, int]:
     with sqlite3.connect(db_path) as conn:
         for row in rows:
             try:
+                existing = conn.execute(
+                    "SELECT id FROM jobs WHERE url = ? OR dedup_hash = ? "
+                    "ORDER BY id LIMIT 1", (row[0], row[10])).fetchone()
+                if existing is not None:
+                    conn.execute(
+                        "UPDATE jobs SET last_seen_at = CURRENT_TIMESTAMP "
+                        "WHERE id = ?", (existing[0],))
+                    skipped += 1
+                    continue
                 cur = conn.execute(
                     """INSERT OR IGNORE INTO jobs
                        (url, title, company, description, location, posted_date,

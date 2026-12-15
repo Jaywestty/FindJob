@@ -65,7 +65,7 @@ class TestApplications(_Case):
         self.assertEqual(run["route"], "ats")
         self.assertEqual([s["name"] for s in run["steps"]],
                          ["fetch_jd", "extract_requirements", "tailor_cv",
-                          "ats_check", "write_cover_letter",
+                          "ats_check", "write_cover_letter", "await_cv_review",
                           "prepare_form_pack", "await_login",
                           "await_form_submission", "record_application"])
         self.assertEqual(run["status"], "planned")

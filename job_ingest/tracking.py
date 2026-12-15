@@ -121,17 +121,33 @@ def purge_stale_jobs(db_path: str, days_threshold: int) -> int:
     (closed or expired listings). A job that is still listed is seen again
     on every fetch, so it stays however old it is.
 
-    Never deleted: jobs you applied to, gave a status or wrote notes on.
-    Returns the count deleted."""
+    Never deleted: jobs you applied to, gave a status or wrote notes on,
+    jobs you explicitly hid, and jobs with an active application run (the
+    run's record_application step still needs the row). Returns the count
+    deleted."""
     if days_threshold < 0:
         raise ValueError("days_threshold must be >= 0")
     ensure_tracking_columns(db_path)
     with sqlite3.connect(db_path) as conn:
-        cur = conn.execute(
-            "DELETE FROM jobs WHERE COALESCE(applied, 0) = 0 "
+        protected = (
+            "COALESCE(applied, 0) = 0 "
+            "AND COALESCE(not_interested, 0) = 0 "
             "AND interview_status IS NULL "
             "AND TRIM(COALESCE(notes, '')) = '' "
-            "AND COALESCE(last_seen_at, created_at) < "
+        )
+        # application_runs only exists once the agent has been used; keep
+        # purge working on a fresh tracking-only database.
+        has_runs = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'application_runs'").fetchone()
+        if has_runs:
+            protected += (
+                "AND id NOT IN (SELECT job_id FROM application_runs "
+                "WHERE status IN ('planned', 'running', 'waiting_for_user')) "
+            )
+        cur = conn.execute(
+            "DELETE FROM jobs WHERE " + protected
+            + "AND COALESCE(last_seen_at, created_at) < "
             f"datetime('now', '-{int(days_threshold)} days')")
         conn.commit()
         return cur.rowcount
