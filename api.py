@@ -974,6 +974,91 @@ def cancel_application(run_id: int) -> dict:
         raise _agent_http_error(exc)
 
 
+# --------------------------------------------------------------------------
+# Local settings: Telegram credentials (.env) and retention
+# (config.local.yaml). The web app edits them; nobody hand-edits files.
+# --------------------------------------------------------------------------
+
+def env_path() -> Path:
+    return BASE_DIR / ".env"
+
+
+def local_config_path() -> Path:
+    return BASE_DIR / "config.local.yaml"
+
+
+class TelegramSettingsOut(BaseModel):
+    bot_token_set: bool
+    bot_token_hint: str | None
+    chat_id: str | None
+
+
+class SettingsOut(BaseModel):
+    telegram: TelegramSettingsOut
+    retention_days: int
+
+
+class SettingsUpdate(BaseModel):
+    """Only the fields sent change; an empty string clears a value."""
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+    retention_days: int | None = None
+
+
+def _read_env() -> dict[str, str]:
+    from dotenv import dotenv_values
+    return {k: v or "" for k, v in dotenv_values(env_path()).items()}
+
+
+def _mask(token: str) -> str | None:
+    """Last 4 characters only: the full token never leaves the machine."""
+    return f"…{token[-4:]}" if token else None
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings() -> dict:
+    from job_ingest.config import load_config
+    env = _read_env()
+    cfg = load_config(BASE_DIR / "config.yaml")
+    token = env.get("TELEGRAM_BOT_TOKEN", "")
+    return {
+        "telegram": {"bot_token_set": bool(token),
+                     "bot_token_hint": _mask(token),
+                     "chat_id": env.get("TELEGRAM_CHAT_ID") or None},
+        "retention_days": int(cfg.retention_days),
+    }
+
+
+def _set_retention(days: int) -> None:
+    """Write retention_days into config.local.yaml, leaving the rest of the
+    file (and its comments) untouched: it deep-merges over config.yaml."""
+    path = local_config_path()
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    line = f"retention_days: {days}"
+    if re.search(r"(?m)^retention_days\s*:", text):
+        text = re.sub(r"(?m)^retention_days\s*:.*$", line, text)
+    else:
+        text = text.rstrip("\n") + ("\n" if text.strip() else "") + line + "\n"
+    path.write_text(text, encoding="utf-8")
+
+
+@router.put("/settings", response_model=SettingsOut)
+def update_settings(update: SettingsUpdate) -> dict:
+    from dotenv import set_key
+    if update.telegram_bot_token is not None:
+        set_key(str(env_path()), "TELEGRAM_BOT_TOKEN",
+                update.telegram_bot_token.strip(), quote_mode="never")
+    if update.telegram_chat_id is not None:
+        set_key(str(env_path()), "TELEGRAM_CHAT_ID",
+                update.telegram_chat_id.strip(), quote_mode="never")
+    if update.retention_days is not None:
+        if update.retention_days < 0:
+            raise HTTPException(status_code=422,
+                                detail="retention_days must be >= 0")
+        _set_retention(update.retention_days)
+    return get_settings()
+
+
 app.include_router(router, prefix="/api")
 
 
