@@ -159,8 +159,9 @@ Without it the daily run works the same; it just skips the message.
 ## Agent automation (optional)
 
 The API also powers an agent workflow for the repetitive work between
-"this job looks good" and "my application is out the door". It runs in
-[OpenCode](https://opencode.ai) inside the repo:
+"this job looks good" and "my application is out the door". It is plain
+Markdown plus an Agent Skills skill, so it is not tied to one agent; the
+ready-made commands ship for [OpenCode](https://opencode.ai):
 
 - `/apply <job id or search>` walks one application through Plan →
   Execute → Validate and stops at every human gate.
@@ -168,6 +169,14 @@ The API also powers an agent workflow for the repetitive work between
   fetches fresh jobs, queues the best matches and applies in parallel
   batches, with a reviewer subagent checking each application before
   submission.
+
+The `cv-builder` skill follows the [Agent Skills](https://agentskills.io)
+open standard: the canonical copy is in `.agents/skills/` (read by
+OpenCode, Codex, Cursor, Gemini CLI, GitHub Copilot, ...) and it is
+mirrored in `.claude/skills/` for Claude Code. `browse install` sets the
+browser tool up for whichever harness you use, and in a harness without
+the shipped commands you can point the agent at `docs/JOBHUNT.md` - the
+loop is the same.
 
 The agent drives the browser through the browse tool and reads your
 personal answers from `agent_defaults.yaml`. The CV is tailored only from
