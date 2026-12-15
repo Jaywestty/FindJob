@@ -213,6 +213,7 @@ docs/                 API reference, configuration guide, frontend design notes
 
 - **[API reference](docs/API.md)**: every endpoint, parameters, payloads and status codes.
 - **[Configuration](docs/CONFIGURATION.md)**: every setting, the language and remote gates, and how scoring works.
+- **[Job hunt autopilot](docs/JOBHUNT.md)**: the `/jobhunt` agent workflow, its setup and its safety rails.
 - **[Frontend design notes](docs/FRONTEND_PLAN.md)**: screens, data rules and decisions behind the web app.
 - **[Contributing](CONTRIBUTING.md)**: development setup, conventions and how to add a job source.
 
