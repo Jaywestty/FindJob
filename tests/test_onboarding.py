@@ -14,8 +14,11 @@ import yaml
 from fastapi.testclient import TestClient
 
 import api
-from job_ingest.config import load_config
+from job_ingest.config import (Config, RoleCategory, SeniorityFilter,
+                               load_config)
+from job_ingest.filters import job_passes_filters
 from job_ingest.language import blocked_patterns
+from job_ingest.models import Job
 from job_ingest.remote_scope import classify_remote_scope
 from job_match.profile import load_profile
 from job_profile import (analyze_cv, build_files, load_proposal, propose,
@@ -52,6 +55,31 @@ References
 Available on request.
 """
 TODAY = date(2026, 12, 1)
+
+DATA_ENTRY_CV = """Bola Example
+Lagos, Nigeria | bola@example.com | +234 802 000 0000
+
+Summary
+Data entry specialist with four years keeping records accurate.
+
+Work Experience
+Data Entry Clerk, Zenith Records - Lagos
+Jan 2022 - Present
+Entered 500+ invoices a week with 99% accuracy.
+Maintained customer spreadsheets in Microsoft Excel.
+Verified and corrected records; kept the filing system organised.
+
+Administrative Assistant, XYZ Services
+Mar 2020 - Dec 2021
+Typed reports in Word and managed data in Excel.
+
+Education
+BSc Accounting, University of Lagos, 2015 - 2019
+
+Skills
+Data entry, Microsoft Excel, Word, typing 60 wpm, attention to detail,
+records management
+"""
 
 
 def _tmpdir():
@@ -253,6 +281,38 @@ class TestProfileAPI(unittest.TestCase):
         bad = {"home_location": "", "target_roles": [], "search_terms": [],
                "profile_text": ""}
         self.assertEqual(self.client.put("/api/profile", json=bad).status_code, 422)
+
+
+class TestDataEntry(unittest.TestCase):
+    """A non-engineering CV must get its own roles, not a tech guess."""
+
+    def _proposal(self):
+        return propose(analyze_cv(DATA_ENTRY_CV, today=TODAY), "Lagos, Nigeria")
+
+    def test_data_entry_cv_is_detected_as_data_entry(self):
+        analysis = analyze_cv(DATA_ENTRY_CV, today=TODAY)
+        self.assertEqual(analysis.families[0][0], "data_entry")
+        self.assertIn("Excel", [s for s, _ in analysis.skills])
+        self.assertIn("Data Entry", [s for s, _ in analysis.skills])
+
+    def test_data_entry_roles_and_searches_are_proposed(self):
+        p = self._proposal()
+        self.assertIn("data_entry", p["role_families"])
+        self.assertIn("Data Entry Clerk", p["target_roles"])
+        self.assertIn("data entry", p["search_terms"])
+
+    def test_data_entry_postings_pass_the_generated_filter(self):
+        _, cfg = build_files(self._proposal())
+        conf = Config(
+            role_categories=[RoleCategory(**c)
+                             for c in cfg["role_categories"]],
+            seniority=SeniorityFilter(**cfg["seniority_filter"]),
+        )
+        clerk = Job(title="Data Entry Clerk",
+                    description="Enter invoices. Excel. Typing 50 wpm.")
+        self.assertTrue(job_passes_filters(clerk, conf))
+        intern = Job(title="Data Entry Intern", description="Excel.")
+        self.assertFalse(job_passes_filters(intern, conf))
 
 
 if __name__ == "__main__":
