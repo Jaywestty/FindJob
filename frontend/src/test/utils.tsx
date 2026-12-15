@@ -84,6 +84,7 @@ export function job(id: number, extra: Record<string, unknown> = {}) {
     applied_date: null,
     interview_status: null,
     notes: null,
+    not_interested: false,
     ...extra,
   }
 }
