@@ -144,6 +144,17 @@ def seniority_for_years(years: float | None) -> dict:
             "exclude_interns": interns, "max_years_experience": cap}
 
 
+def regional_source_choices(home_location: str,
+                            target_locations: list[str]) -> list[dict]:
+    """Country-specific job boards for the places searched in, ticked by
+    default; the person can untick them during onboarding."""
+    countries = [split_location(home_location)[1]]
+    countries += [split_location(t)[1] for t in target_locations]
+    return [{"id": s, "country": c, "enabled": True}
+            for c, sources in REGIONAL_SOURCES.items() if c in countries
+            for s in sources]
+
+
 def propose(analysis: CVAnalysis, home_location: str | None = None,
             target_locations: list[str] | None = None) -> dict:
     """First-draft proposal from a CV analysis (everything editable)."""
@@ -154,10 +165,11 @@ def propose(analysis: CVAnalysis, home_location: str | None = None,
         roles += [r for r in ROLE_FAMILIES[f]["target_roles"] if r not in roles]
         terms += [t for t in ROLE_FAMILIES[f]["search_terms"][:2]
                   if t not in terms]
+    home = (home_location or analysis.location_guess or "").strip()
+    targets = [t.strip() for t in (target_locations or []) if t.strip()]
     return {
-        "home_location": (home_location or analysis.location_guess or "").strip(),
-        "target_locations": [t.strip() for t in (target_locations or [])
-                             if t.strip()],
+        "home_location": home,
+        "target_locations": targets,
         "open_to_remote": True,
         "years_experience": analysis.years_experience,
         "role_families": families,
@@ -166,6 +178,7 @@ def propose(analysis: CVAnalysis, home_location: str | None = None,
         "boost_keywords": [s for s, _ in analysis.skills[:10]],
         "spoken_languages": list(analysis.spoken_languages),
         "profile_text": analysis.profile_text,
+        "regional_sources": regional_source_choices(home, targets),
     }
 
 
@@ -251,9 +264,14 @@ def build_files(p: dict) -> tuple[dict, dict]:
         role_categories.append({"id": "my_roles", "keywords": extra_roles})
 
     regional = {}
+    selected = p.get("regional_sources")
+    # An old saved proposal (or none) falls back to enabling by country.
+    picked = ({r.get("id") for r in selected if r.get("enabled")}
+              if selected else None)
     for src_country, sources in REGIONAL_SOURCES.items():
         for s in sources:
-            regional[s] = {"enabled": src_country in countries}
+            regional[s] = {"enabled": (src_country in countries
+                                       if picked is None else s in picked)}
 
     spoken = {s.lower() for s in p.get("spoken_languages", []) or []}
     local_cfg = {
@@ -288,7 +306,7 @@ def build_files(p: dict) -> tuple[dict, dict]:
         "onboarding": {k: p.get(k) for k in (
             "home_location", "target_locations", "open_to_remote",
             "years_experience", "role_families", "search_terms",
-            "spoken_languages")},
+            "spoken_languages", "regional_sources")},
     }
     return profile, local_cfg
 
@@ -362,6 +380,7 @@ def load_proposal(base_dir: str | Path) -> dict | None:
         "search_terms": meta.get("search_terms") or [],
         "boost_keywords": data.get("boost_keywords") or [],
         "spoken_languages": meta.get("spoken_languages") or [],
+        "regional_sources": meta.get("regional_sources") or [],
         "profile_text": str(data.get("profile_text") or "").strip(),
     }
 

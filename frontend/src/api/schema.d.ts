@@ -640,6 +640,11 @@ export interface components {
              * @default []
              */
             spoken_languages: string[];
+            /**
+             * Regional Sources
+             * @default []
+             */
+            regional_sources: components["schemas"]["RegionalSourceOut"][];
             /** Profile Text */
             profile_text: string;
         };
@@ -649,6 +654,21 @@ export interface components {
             configured: boolean;
             proposal: components["schemas"]["ProfileProposal"] | null;
             options: components["schemas"]["ProfileOptionsOut"];
+        };
+        /**
+         * RegionalSourceOut
+         * @description A country-specific job board offered during onboarding.
+         */
+        RegionalSourceOut: {
+            /** Id */
+            id: string;
+            /** Country */
+            country: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
         };
         /** SaveProfileOut */
         SaveProfileOut: {

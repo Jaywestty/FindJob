@@ -54,6 +54,7 @@ export const PROPOSAL: Proposal = {
   search_terms: ['python developer'],
   boost_keywords: ['Django'],
   spoken_languages: [],
+  regional_sources: [{ id: 'jobberman', country: 'nigeria', enabled: true }],
   profile_text: 'Backend engineer with Python and Django.',
 }
 
