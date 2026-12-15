@@ -170,13 +170,14 @@ ready-made commands ship for [OpenCode](https://opencode.ai):
   batches, with a reviewer subagent checking each application before
   submission.
 
-The `cv-builder` skill follows the [Agent Skills](https://agentskills.io)
-open standard: the canonical copy is in `.agents/skills/` (read by
-OpenCode, Codex, Cursor, Gemini CLI, GitHub Copilot, ...) and it is
-mirrored in `.claude/skills/` for Claude Code. `browse install` sets the
-browser tool up for whichever harness you use, and in a harness without
-the shipped commands you can point the agent at `docs/JOBHUNT.md` - the
-loop is the same.
+Every agent entry point follows the [Agent Skills](https://agentskills.io)
+open standard: the canonical copies are in `.agents/skills/` (read by
+OpenCode, Codex, Cursor, Gemini CLI, GitHub Copilot, ...) and mirrored in
+`.claude/skills/` for Claude Code. That covers the `cv-builder` skill and
+the `/jobhunt` and `/apply` commands, so a harness without OpenCode's
+native commands still gets them as skills (`$jobhunt` in Codex,
+`/jobhunt` in most others). `browse install` sets the browser tool up for
+whichever harness you use.
 
 The agent drives the browser through the browse tool and reads your
 personal answers from `agent_defaults.yaml`. The CV is tailored only from
