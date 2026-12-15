@@ -80,3 +80,78 @@ EMAIL_JD = JD + "\nSend your CV to jobs@acmecorp.com to apply.\n"
 def base_cv() -> dict:
     """A fresh copy, so a test can mutate it without leaking into others."""
     return copy.deepcopy(BASE_CV)
+
+
+# --------------------------------------------------------------------------
+# Data entry: a non-engineering field, to prove the pipeline is not wired to
+# software roles only.
+# --------------------------------------------------------------------------
+
+DATA_ENTRY_BASE_CV = {
+    "contact": {
+        "name": "Bola Example",
+        "email": "bola@example.com",
+        "phone": "+234 802 000 0000",
+        "location": "Lagos, Nigeria",
+        "links": [],
+    },
+    "headline": "Data Entry Specialist",
+    "summary": "Data entry specialist with four years keeping records accurate.",
+    "experience": [
+        {
+            "title": "Data Entry Clerk",
+            "company": "Zenith Records",
+            "location": "Lagos, Nigeria",
+            "start": "2022-01",
+            "end": "present",
+            "bullets": [
+                "Entered 500+ invoices a week into the accounting system at 99% accuracy.",
+                "Cleaned and verified customer records in Microsoft Excel.",
+                "Trained two new clerks on the filing and verification process.",
+            ],
+        },
+        {
+            "title": "Administrative Assistant",
+            "company": "XYZ Services",
+            "location": "Lagos, Nigeria",
+            "start": "2020-03",
+            "end": "2021-12",
+            "bullets": [
+                "Typed reports and maintained a shared spreadsheet of vendors.",
+                "Managed incoming email and the paper filing system.",
+            ],
+        },
+    ],
+    "skills": [
+        {"group": "Tools", "items": ["Excel", "Word", "Google Sheets"]},
+        {"group": "Work", "items": ["Data entry", "Typing 60 wpm",
+                                   "Records management"]},
+    ],
+    "education": [
+        {"school": "University of Lagos", "degree": "BSc Accounting",
+         "start": "2015", "end": "2019"},
+    ],
+    "projects": [],
+    "certifications": [],
+}
+
+DATA_ENTRY_JD = """Data Entry Clerk at Acme Logistics
+
+We are hiring a data entry clerk to keep our shipment records accurate.
+
+Requirements:
+- 2+ years of data entry experience
+- Fast, accurate typing (50+ wpm)
+- Strong Microsoft Excel skills
+- Attention to detail
+
+Responsibilities:
+- Enter shipment and invoice data into our system
+- Verify and correct records
+- Keep spreadsheets and filing up to date
+"""
+
+
+def data_entry_base_cv() -> dict:
+    """A fresh copy of the data entry base CV."""
+    return copy.deepcopy(DATA_ENTRY_BASE_CV)
