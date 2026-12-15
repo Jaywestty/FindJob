@@ -26,6 +26,8 @@ TRACKING_COLUMNS = {
     # When a fetch last saw the posting (NULL on rows from before this
     # column: created_at stands in). Drives purge_stale_jobs.
     "last_seen_at": "ALTER TABLE jobs ADD COLUMN last_seen_at TIMESTAMP",
+    # "Not interested": hides the job from the list and the hunt queue.
+    "not_interested": "ALTER TABLE jobs ADD COLUMN not_interested INTEGER DEFAULT 0",
 }
 
 
@@ -98,6 +100,18 @@ def set_notes(db_path: str, job_id: int, notes: str | None) -> bool:
         cur = conn.execute(
             "UPDATE jobs SET notes = ? WHERE rowid = ?",
             (value, job_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def set_not_interested(db_path: str, job_id: int, value: bool) -> bool:
+    """Hide (True) or unhide (False) a job from the list and the hunt queue.
+    Returns False if the id does not exist."""
+    ensure_tracking_columns(db_path)
+    with sqlite3.connect(db_path) as conn:
+        cur = conn.execute(
+            "UPDATE jobs SET not_interested = ? WHERE rowid = ?",
+            (1 if value else 0, job_id))
         conn.commit()
         return cur.rowcount > 0
 
