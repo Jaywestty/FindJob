@@ -195,6 +195,19 @@ class TestJobsEndpoint(_DBCase):
             "/api/jobs/1", json={"interview_status": "bogus"}).status_code, 422)
         self.assertEqual(self.client.get("/api/jobs/999").status_code, 404)
 
+    def test_not_interested_hides_the_job_until_asked_for(self):
+        r = self.client.patch("/api/jobs/2", json={"not_interested": True})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["not_interested"])
+        visible = self.client.get("/api/jobs").json()
+        self.assertNotIn(2, [j["id"] for j in visible["jobs"]])
+        hidden = self.client.get(
+            "/api/jobs", params={"include_hidden": True}).json()
+        self.assertIn(2, [j["id"] for j in hidden["jobs"]])
+        self.client.patch("/api/jobs/2", json={"not_interested": False})
+        shown = self.client.get("/api/jobs").json()
+        self.assertIn(2, [j["id"] for j in shown["jobs"]])
+
     def test_cors_localhost_only(self):
         ok = self.client.get("/api/health",
                              headers={"Origin": "http://localhost:5173"})
