@@ -169,6 +169,9 @@ def db_path() -> str:
 
 
 def _db() -> sqlite3.Connection:
+    # A fresh install has no database yet: make sure the schema exists
+    # before any endpoint (health, stats, ...) queries it. Once per process.
+    _ensure_api_cols()
     con = sqlite3.connect(db_path())
     con.row_factory = sqlite3.Row
     return con
@@ -201,7 +204,8 @@ SORTS = {
 LIST_COLS = ("rowid AS id", "title", "company", "location", "url",
              "posted_date", "source", "is_remote", "salary_min",
              "salary_max", "match_percentage", "applied", "applied_date",
-             "interview_status", "notes", "region", "remote_scope")
+             "interview_status", "notes", "region", "remote_scope",
+             "not_interested")
 
 
 class JobUpdate(BaseModel):
@@ -210,6 +214,7 @@ class JobUpdate(BaseModel):
     applied: bool | None = None
     interview_status: str | None = None
     notes: str | None = None
+    not_interested: bool | None = None
 
 
 # --- Response models: they shape /openapi.json, which the web app's typed
@@ -233,6 +238,7 @@ class JobOut(BaseModel):
     applied_date: str | None
     interview_status: str | None
     notes: str | None
+    not_interested: bool
 
 
 class JobDetailOut(JobOut):
@@ -339,6 +345,8 @@ def row_to_job(r: sqlite3.Row, with_description: bool = False) -> dict:
         "applied_date": r["applied_date"] if "applied_date" in r.keys() else None,
         "interview_status": r["interview_status"] if "interview_status" in r.keys() else None,
         "notes": r["notes"] if "notes" in r.keys() else None,
+        "not_interested": bool(r["not_interested"])
+        if "not_interested" in r.keys() else False,
     }
     if with_description:
         d["description"] = r["description"]
@@ -479,6 +487,7 @@ def list_jobs(
     date_from: date | None = None,
     date_to: date | None = None,
     applied: bool | None = None,
+    include_hidden: bool = False,
     q: str | None = Query(None, max_length=200),
     sort: Literal["match", "posted", "added"] = "match",
     limit: int = Query(100, ge=1, le=2000),
@@ -502,6 +511,9 @@ def list_jobs(
     if applied is not None:
         clauses.append("COALESCE(applied, 0) = ?")
         params.append(1 if applied else 0)
+    if not include_hidden:
+        # "Not interested" jobs stay out of the list unless asked for.
+        clauses.append("COALESCE(not_interested, 0) = 0")
     # posted_date is stored as ISO-8601 (normalized on insert); compare by
     # calendar day via SQLite date(), which also folds timezone offsets.
     # Rows with no parseable date are excluded whenever a bound is set.
@@ -544,7 +556,7 @@ def update_job(job_id: int, update: JobUpdate) -> dict:
     """Partial update for application tracking (applied / interview_status /
     notes). applied_date is stamped server-side. Returns the updated row."""
     from job_ingest.tracking import (get_job, mark_applied, set_interview_status,
-                                     set_notes)
+                                     set_notes, set_not_interested)
     if get_job(db_path(), job_id) is None:
         raise HTTPException(status_code=404, detail=f"No job with id {job_id}")
     # model_fields_set distinguishes "omitted" from "explicit null" (clear).
@@ -558,6 +570,8 @@ def update_job(job_id: int, update: JobUpdate) -> dict:
             raise HTTPException(status_code=422, detail=str(exc))
     if "notes" in provided:
         set_notes(db_path(), job_id, update.notes)
+    if "not_interested" in provided and update.not_interested is not None:
+        set_not_interested(db_path(), job_id, update.not_interested)
     row = get_job(db_path(), job_id)
     assert row is not None
     with _db() as con:

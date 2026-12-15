@@ -79,7 +79,8 @@ def eligible_jobs(client: HuntClient, days: int = 3,
     data = client.jobs({"applied": False, "sort": "match", "limit": 2000})
     found: list[dict[str, Any]] = []
     for job in data.get("jobs", []):
-        if job.get("applied") or int(job["id"]) in busy or is_needs_you(job):
+        if (job.get("applied") or job.get("not_interested")
+                or int(job["id"]) in busy or is_needs_you(job)):
             continue
         posted = posted_day(job)
         if posted is None or posted < cutoff:

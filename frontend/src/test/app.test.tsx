@@ -151,6 +151,30 @@ describe('jobs page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
+  it('hides a job when marked not interested', async () => {
+    const user = userEvent.setup()
+    let hidden = false
+    const calls = mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+      'GET /api/filter-options': () => filterOptions,
+      'GET /api/jobs': () => jobs([job(1), ...(hidden ? [] : [job(2, { title: 'Data Engineer' })])]),
+      'PATCH /api/jobs/2': async (req) => {
+        hidden = true
+        return { ...job(2, { title: 'Data Engineer' }), ...(await req.json()) }
+      },
+    })
+    renderApp('/')
+
+    const button = await screen.findByRole('button', { name: 'Not interested: Data Engineer' })
+    await user.click(button)
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'PATCH' && c.path === '/api/jobs/2')).toBe(true),
+    )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Data Engineer' })).not.toBeInTheDocument())
+  })
+
   it('shows an empty state with a reset when filters hide everything', async () => {
     mockApi({
       'GET /api/profile': () => configured,

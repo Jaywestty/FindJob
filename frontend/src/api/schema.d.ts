@@ -523,6 +523,8 @@ export interface components {
             interview_status: string | null;
             /** Notes */
             notes: string | null;
+            /** Not Interested */
+            not_interested: boolean;
             /** Description */
             description: string | null;
         };
@@ -573,6 +575,8 @@ export interface components {
             interview_status: string | null;
             /** Notes */
             notes: string | null;
+            /** Not Interested */
+            not_interested: boolean;
         };
         /**
          * JobUpdate
@@ -586,6 +590,8 @@ export interface components {
             interview_status?: string | null;
             /** Notes */
             notes?: string | null;
+            /** Not Interested */
+            not_interested?: boolean | null;
         };
         /** ProfileOptionsOut */
         ProfileOptionsOut: {

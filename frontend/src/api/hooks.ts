@@ -181,10 +181,19 @@ export function useUpdateJob() {
                 : {}),
               ...('interview_status' in patch ? { interview_status: patch.interview_status } : {}),
               ...('notes' in patch ? { notes: patch.notes } : {}),
+              ...(patch.not_interested !== undefined && patch.not_interested !== null
+                ? { not_interested: patch.not_interested }
+                : {}),
             }
       qc.setQueriesData<JobList>({ queryKey: ['jobs'] }, (old) =>
         old ? { ...old, jobs: old.jobs.map(apply) } : old,
       )
+      if (patch.not_interested) {
+        // A hidden job leaves the list at once; the refetch confirms it.
+        qc.setQueriesData<JobList>({ queryKey: ['jobs'] }, (old) =>
+          old ? { ...old, jobs: old.jobs.filter((j) => j.id !== id) } : old,
+        )
+      }
       if (detail) qc.setQueryData<JobDetail>(['job', id], apply(detail))
       return { lists, detail }
     },
