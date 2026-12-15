@@ -7,6 +7,7 @@ import { ApplicationsPage } from './Applications'
 import { DashboardPage } from './Dashboard'
 import { JobsPage } from './Jobs'
 import { ProfilePage } from './Profile'
+import { SettingsPage } from './Settings'
 import { SetupPage } from './Setup'
 
 /** Until a profile exists there is nothing to show: send people to /setup. */
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
           { path: 'applied', element: <AppliedPage /> },
           { path: 'dashboard', element: <DashboardPage /> },
           { path: 'profile', element: <ProfilePage /> },
+          { path: 'settings', element: <SettingsPage /> },
         ],
       },
       { path: '*', element: <NotFound /> },
