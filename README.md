@@ -62,6 +62,11 @@ only what's left, best match first.
   bar, the source being searched and an estimate of the time left.
 - **Daily automation.** One command fetches, scores and sends a Telegram
   digest of the best new matches.
+- **Agent-driven applications (optional).** `/apply` takes one job through
+  the full application workflow step by step; `/jobhunt` runs the loop
+  unattended - queue matching jobs, tailor the CV per posting, fill the
+  forms in your browser, review, submit and track - stopping only for what
+  the browser forces: logins, 2FA and CAPTCHAs.
 
 ## How it works
 
@@ -82,8 +87,9 @@ only what's left, best match first.
 ```
 
 The API is the single contract between the data and every client: the web
-app, the daily job and anything you build. Its types are generated straight
-from the API's OpenAPI schema, so the frontend can't drift from the backend.
+app, the daily job, the agent workflow and anything you build. Its types are
+generated straight from the API's OpenAPI schema, so the frontend can't
+drift from the backend.
 
 ## Getting started
 
@@ -149,6 +155,30 @@ TELEGRAM_CHAT_ID=123456789
 ```
 
 Without it the daily run works the same; it just skips the message.
+
+## Agent automation (optional)
+
+The API also powers an agent workflow for the repetitive work between
+"this job looks good" and "my application is out the door". It runs in
+[OpenCode](https://opencode.ai) inside the repo:
+
+- `/apply <job id or search>` walks one application through Plan →
+  Execute → Validate and stops at every human gate.
+- `/jobhunt [cap]` is the autopilot: it brings the API and web UI up,
+  fetches fresh jobs, queues the best matches and applies in parallel
+  batches, with a reviewer subagent checking each application before
+  submission.
+
+The agent drives the browser through the browse tool and reads your
+personal answers from `agent_defaults.yaml`. The CV is tailored only from
+bullets in `base_cv.yaml`, so it cannot invent an employer or a date, and
+each run keeps its artifacts under `applications/run-<id>/` (gitignored).
+
+One-time setup: install the browse browser tool (`browse install`), copy
+`agent_defaults.example.yaml` to `agent_defaults.yaml`, and put your
+master CV in `base_cv.yaml`. See **[docs/JOBHUNT.md](docs/JOBHUNT.md)** for
+the walkthrough and **[docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md)**
+for how the run engine works.
 
 ## Tech stack
 
