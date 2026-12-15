@@ -46,6 +46,7 @@ Query parameters, all optional:
 | `min_score` | Minimum match percentage, 0–100 |
 | `source`, `region` | Repeatable for multi-select: `?source=lever:acme&source=remoteok` |
 | `applied` | `true` / `false` |
+| `include_hidden` | `true` also returns jobs marked "not interested" (they are hidden by default) |
 | `date_from`, `date_to` | `YYYY-MM-DD`, compared to the posting's calendar day. Jobs with no known posting date are excluded when either is set |
 | `q` | Up to 200 characters. Every word must appear in the title, company or description |
 | `sort` | `match` (default), `posted` (newest first by posting time; jobs with no posting date last) or `added` (most recently fetched first). The web app defaults to `posted` |
@@ -72,7 +73,8 @@ Query parameters, all optional:
       "applied": false,
       "applied_date": null,
       "interview_status": null,
-      "notes": null
+      "notes": null,
+      "not_interested": false
     }
   ]
 }
@@ -95,6 +97,9 @@ Send only the fields you change:
 ```json
 { "applied": true, "interview_status": "interview_scheduled", "notes": "Referred by Ada" }
 ```
+
+- `not_interested: true` hides the job from `GET /jobs` (see `include_hidden`)
+  and from the hunt queue; `false` brings it back.
 
 - `applied_date` is set by the server when `applied` becomes `true`; never
   send it.

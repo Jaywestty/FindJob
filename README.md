@@ -306,7 +306,6 @@ npm run gen:api    # regenerate API types after changing the API
 
 - Screenshots and a short demo in this README
 - Continuous integration running both test suites on every pull request
-- "Not interested" to hide a job from the list
 - Settings page for Telegram and retention (no `.env` editing)
 - Rescore progress reporting, like fetching has
 - More regional job boards, selected by country during onboarding

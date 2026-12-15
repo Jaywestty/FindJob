@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { useFilterOptions, useHealth, useJobs } from '../api/hooks'
+import { useFilterOptions, useHealth, useJobs, useUpdateJob } from '../api/hooks'
 import { JobDetailPanel } from '../components/JobDetail'
 import {
   Button,
@@ -198,6 +198,7 @@ export function JobsPage() {
 
   const { data, isPending, isFetching, error, refetch } = useJobs(toApiFilters(state))
   const { data: health } = useHealth()
+  const hide = useUpdateJob()
 
   const query = params.toString() ? `?${params.toString()}` : ''
   const open = (id: number) => navigate(`/jobs/${id}${query}`)
@@ -244,6 +245,9 @@ export function JobsPage() {
               )}
               <th scope="col" className="w-28 px-4 py-2.5 font-medium">Remote</th>
               <th scope="col" className="w-28 px-4 py-2.5 font-medium">Posted</th>
+              <th scope="col" className="w-28 px-4 py-2.5">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className={cx(isFetching && 'opacity-70 transition-opacity')}>
@@ -291,6 +295,20 @@ export function JobsPage() {
                   <ScopeTag scope={job.remote_scope} isRemote={job.is_remote} />
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap text-muted">{relativeDay(job.posted_date)}</td>
+                <td className="px-4 py-3 text-right">
+                  <button
+                    type="button"
+                    aria-label={`Not interested: ${job.title ?? 'this job'}`}
+                    title="Hide this job from the list and the hunt"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      hide.mutate({ id: job.id, patch: { not_interested: true } })
+                    }}
+                    className="whitespace-nowrap rounded px-2 py-1 text-[12px] text-muted hover:bg-well hover:text-ink"
+                  >
+                    Not interested
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
