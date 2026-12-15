@@ -259,3 +259,38 @@ class TestSearchSortAndRouting(_DBCase):
         schema = self.client.get("/openapi.json").json()
         self.assertIn("/api/jobs", schema["paths"])
         self.assertNotIn("/jobs", schema["paths"])
+
+
+class TestSettingsEndpoint(unittest.TestCase):
+    def test_token_is_masked_and_updates_reach_the_files(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            local = Path(tmp) / "config.local.yaml"
+            env_file.write_text("TELEGRAM_BOT_TOKEN=123:secretABCD\n",
+                                encoding="utf-8")
+            cfg = SimpleNamespace(retention_days=3)
+            with mock.patch.object(api, "env_path",
+                                   return_value=env_file), \
+                    mock.patch.object(api, "local_config_path",
+                                      return_value=local), \
+                    mock.patch("job_ingest.config.load_config",
+                               return_value=cfg):
+                client = TestClient(api.app)
+                r = client.get("/api/settings")
+                self.assertEqual(r.status_code, 200)
+                self.assertTrue(r.json()["telegram"]["bot_token_set"])
+                self.assertEqual(r.json()["telegram"]["bot_token_hint"],
+                                 "…ABCD")
+                self.assertNotIn("secretABCD", r.text)
+                put = client.put("/api/settings", json={
+                    "telegram_chat_id": "42", "retention_days": 5})
+                self.assertEqual(put.status_code, 200)
+                self.assertEqual(client.put(
+                    "/api/settings",
+                    json={"retention_days": -1}).status_code, 422)
+            self.assertIn("TELEGRAM_CHAT_ID=42",
+                          env_file.read_text(encoding="utf-8"))
+            self.assertIn("retention_days: 5",
+                          local.read_text(encoding="utf-8"))
