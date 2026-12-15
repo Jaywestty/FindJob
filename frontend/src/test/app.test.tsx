@@ -210,3 +210,43 @@ describe('task status', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Fetching jobs… \d+%/)
   })
 })
+
+describe('settings page', () => {
+  it('loads the saved settings and sends only what changed', async () => {
+    const user = userEvent.setup()
+    let saved: unknown = null
+    mockApi({
+      'GET /api/profile': () => configured,
+      'GET /api/health': () => HEALTH,
+      'GET /api/settings': () => ({
+        telegram: { bot_token_set: true, bot_token_hint: '…ABCD', chat_id: '99' },
+        retention_days: 3,
+      }),
+      'PUT /api/settings': async (req) => {
+        saved = await req.json()
+        return {
+          telegram: { bot_token_set: true, bot_token_hint: '…WXYZ', chat_id: '99' },
+          retention_days: 7,
+        }
+      },
+    })
+    renderApp('/settings')
+
+    const token = await screen.findByLabelText('Bot token')
+    expect(token).toHaveAttribute('placeholder', expect.stringContaining('…ABCD'))
+    await user.type(token, 'new-token-WXYZ')
+    const days = screen.getByLabelText('Days')
+    await user.clear(days)
+    await user.type(days, '7')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() =>
+      expect(saved).toEqual({
+        telegram_bot_token: 'new-token-WXYZ',
+        telegram_chat_id: '99',
+        retention_days: 7,
+      }),
+    )
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+  })
+})
