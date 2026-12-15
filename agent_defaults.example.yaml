@@ -5,7 +5,7 @@
 applicant:
   email: you@gmail.com
   age_range: "25-34"
-  date_of_birth: "2001-03-13"
+  date_of_birth: "1995-01-01"
   notice_period: "2 weeks"
   # How to answer salary-expectation fields. The agent researches the
   # realistic mid-level range for the role and region and gives the midpoint:
