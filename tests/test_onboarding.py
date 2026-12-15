@@ -137,6 +137,15 @@ class TestBuildFiles(unittest.TestCase):
         self.assertFalse(de["extra_sources"]["jobberman"]["enabled"])
         self.assertFalse(ng["extra_sources"]["nordictechjobs"]["enabled"])
 
+    def test_regional_sources_are_chosen_during_onboarding(self):
+        p = propose(analyze_cv(SAMPLE_CV, today=TODAY), "Lagos, Nigeria", [])
+        self.assertEqual([r["id"] for r in p["regional_sources"]],
+                         ["jobberman", "myjobmag"])
+        p["regional_sources"][0]["enabled"] = False
+        _, cfg = build_files(p)
+        self.assertFalse(cfg["extra_sources"]["jobberman"]["enabled"])
+        self.assertTrue(cfg["extra_sources"]["myjobmag"]["enabled"])
+
     def test_seniority_scales_with_years(self):
         self.assertIn("senior", seniority_for_years(2)["exclude_keywords"])
         self.assertNotIn("senior", seniority_for_years(6)["exclude_keywords"])
