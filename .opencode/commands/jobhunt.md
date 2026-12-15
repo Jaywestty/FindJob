@@ -4,14 +4,22 @@ description: Fully automated hunt - start the server, fetch jobs, tailor each CV
 
 Start the fully automated hunt. Optional cap for this run: $ARGUMENTS
 
-Read `docs/JOBHUNT.md`, `agent_defaults.yaml` and `docs/AGENT_WORKFLOW.md` before acting.
+Read `docs/JOBHUNT.md` and `docs/AGENT_WORKFLOW.md` before acting, and `agent_defaults.yaml` once it exists (the first-run section below creates it if it is missing).
 
 ## 1. Bring everything up
 
 1. Check the API: `GET http://127.0.0.1:8000/api/health`. If it fails, start `uv run uvicorn api:app --host 127.0.0.1 --port 8000` in the background and wait until health answers.
 2. The moment health answers, bring up the web UI too: run `npm --prefix frontend run build` (a few seconds, keeps the served app current), then open `http://127.0.0.1:8000/applications` in the browser (browse tools, group `jobhunt`, keep the tab open) so the person watches every run as it happens.
-3. Refresh jobs: `POST /api/ingest`, then poll `GET /api/health` until `tasks.ingest.state` is not `running`.
-4. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>`. If it is empty, say so and stop.
+3. First run only: if the app or the personal files are not set up yet, walk the person through the first-run section below before going further.
+4. Refresh jobs: `POST /api/ingest`, then poll `GET /api/health` until `tasks.ingest.state` is not `running`.
+5. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>`. If it is empty, say so and stop.
+
+### First run (skip whatever is already in place)
+
+1. **CV and profile.** `GET /api/profile`. If `configured` is false, tell the person: "Upload your CV in the web app at http://127.0.0.1:8000, set your location as City, Country, check what it found and press Save." Wait until they say they are done (or poll until `configured` is true), then read `profile.yaml`.
+2. **agent_defaults.yaml.** If it is missing, copy `agent_defaults.example.yaml` to `agent_defaults.yaml` and ask the person each answer: email, age range, date of birth, notice period, salary policy, whether they are authorized to work outside Nigeria, whether they need visa sponsorship, the freshness window in days, how many applications in parallel and the maximum per run. Write the answers into the file, show it back, apply corrections. It is saved once and reused on every later run.
+3. **base_cv.yaml.** If it is missing, draft it from the CV text already in `profile.yaml` (`profile_text`), using `base_cv.example.yaml` as the shape - only real facts (employers, dates, titles, skills). Show it, apply corrections, save.
+4. **Settings.** Telegram digest and retention are edited on the web app's Settings page (`/settings`) - point the person there instead of asking.
 
 ## 2. Apply in batches
 
