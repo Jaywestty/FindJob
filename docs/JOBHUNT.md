@@ -30,6 +30,26 @@ It brings the API up, then immediately rebuilds and opens the web UI at
 `http://127.0.0.1:8000/applications` so you can watch the runs happen, and
 only then fetches and starts applying.
 
+## Before the first run
+
+`/jobhunt` and `/apply` drive a real browser, so a fresh clone needs a little
+wiring once:
+
+- **OpenCode** - the commands come from `.opencode/commands/` and are picked
+  up when you start a session in the repo.
+- **The browse browser tool** - install it and connect the browser extension
+  with `browse install` (Chrome-family browsers use the extension). Without it
+  the commands cannot open or fill pages.
+- **The `cv-builder` skill** - ships in the repo at
+  `.opencode/skills/cv-builder/`, so OpenCode loads it automatically.
+- **Your answers** - copy `agent_defaults.example.yaml` to
+  `agent_defaults.yaml` and fill in your email, age, eligibility, notice
+  period and limits. It is gitignored and never shared.
+- **Your CV** - `base_cv.yaml`, the master CV the tailoring starts from (see
+  `base_cv.example.yaml`, or run the web app onboarding first).
+- **Dependencies** - `uv sync`, and `npm --prefix frontend ci` once (the
+  command rebuilds the web UI itself).
+
 ## The queue
 
 `jobhunt.py queue` keeps a posting only when all of this holds:
@@ -80,7 +100,7 @@ before `advance` consumes it (a rejected draft fails the run permanently).
 ```
 
 Each apply subagent gets a self-contained prompt (no shared context), so it
-is told the repo path, the run id and every rule it must follow.
+is told the repo root, the run id and every rule it must follow.
 
 ## What is automatic and what is not
 
@@ -91,7 +111,8 @@ submission, tracking.
 Still human, because no agent can do it honestly:
 
 - **Passwords and 2FA.** The Google account chooser is clicked for
-  `juwonfadairo13@gmail.com`, but a password or code prompt parks the job.
+  `applicant.email` from `agent_defaults.yaml`, but a password or code
+  prompt parks the job.
 - **Unknown required questions** that are not in the pack or defaults.
 - **Email-only applications.** The mail is drafted (`email.eml`) but cannot
   be sent without your mail credentials, so they are parked as
