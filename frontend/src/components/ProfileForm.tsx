@@ -127,6 +127,34 @@ export function ProfileForm({
             placeholder="e.g. Berlin, Germany — press Enter"
           />
         </div>
+        {(p.regional_sources ?? []).length > 0 && (
+          <fieldset className="mt-4">
+            <legend className="text-sm font-medium text-ink">Regional job boards</legend>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Country-specific boards for the places you search in. Untick any you don't want.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+              {(p.regional_sources ?? []).map((r) => (
+                <label key={r.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={r.enabled}
+                    onChange={(e) =>
+                      set(
+                        'regional_sources',
+                        (p.regional_sources ?? []).map((x) =>
+                          x.id === r.id ? { ...x, enabled: e.target.checked } : x,
+                        ),
+                      )
+                    }
+                  />
+                  <span className="capitalize">{r.id}</span>
+                  <span className="text-muted">({r.country})</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <label className="mt-4 flex items-center gap-2 text-sm">
           <input
             type="checkbox"
