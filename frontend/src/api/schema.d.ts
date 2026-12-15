@@ -267,6 +267,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_settings_get"];
+        /** Update Settings */
+        put: operations["update_settings_api_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -634,6 +652,24 @@ export interface components {
             /** Rescore Started */
             rescore_started: boolean;
         };
+        /** SettingsOut */
+        SettingsOut: {
+            telegram: components["schemas"]["TelegramSettingsOut"];
+            /** Retention Days */
+            retention_days: number;
+        };
+        /**
+         * SettingsUpdate
+         * @description Only the fields sent change; an empty string clears a value.
+         */
+        SettingsUpdate: {
+            /** Telegram Bot Token */
+            telegram_bot_token?: string | null;
+            /** Telegram Chat Id */
+            telegram_chat_id?: string | null;
+            /** Retention Days */
+            retention_days?: number | null;
+        };
         /** StatsOut */
         StatsOut: {
             funnel: components["schemas"]["FunnelOut"];
@@ -687,6 +723,15 @@ export interface components {
             /** Detail */
             detail?: string | null;
             progress?: components["schemas"]["TaskProgressOut"] | null;
+        };
+        /** TelegramSettingsOut */
+        TelegramSettingsOut: {
+            /** Bot Token Set */
+            bot_token_set: boolean;
+            /** Bot Token Hint */
+            bot_token_hint: string | null;
+            /** Chat Id */
+            chat_id: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1166,6 +1211,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationRunDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+        };
+    };
+    update_settings_api_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
                 };
             };
             /** @description Validation Error */
