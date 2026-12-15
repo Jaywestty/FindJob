@@ -712,6 +712,13 @@ def trigger_rescore(background: BackgroundTasks,
 MAX_CV_BYTES = 10 * 1024 * 1024
 
 
+class RegionalSourceOut(BaseModel):
+    """A country-specific job board offered during onboarding."""
+    id: str
+    country: str
+    enabled: bool = True
+
+
 class ProfileProposal(BaseModel):
     """Editable profile, as returned by POST /profile/cv and GET /profile."""
     home_location: str
@@ -723,6 +730,7 @@ class ProfileProposal(BaseModel):
     search_terms: list[str]
     boost_keywords: list[str] = []
     spoken_languages: list[str] = []
+    regional_sources: list[RegionalSourceOut] = []
     profile_text: str
 
 
