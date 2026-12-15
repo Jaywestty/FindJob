@@ -29,6 +29,8 @@ API.
 | `GET` | `/profile` | `{configured, proposal, options}`; `configured: false` means onboarding is needed |
 | `POST` | `/profile/cv` | Analyse an uploaded CV and return a proposal to review; nothing is saved |
 | `PUT` | `/profile?rescore=true` | Save a reviewed proposal; optionally re-rank every job in the background |
+| `GET` | `/settings` | Telegram token state (masked) and retention days |
+| `PUT` | `/settings` | Update the Telegram credentials and/or retention days |
 | `POST` | `/applications` | Plan an application-agent run for a job |
 | `GET` | `/applications` | List runs, newest first |
 | `GET` | `/applications/{id}` | One run with its steps and event log |

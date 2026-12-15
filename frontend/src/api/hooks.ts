@@ -24,6 +24,7 @@ import {
   type JobUpdate,
   type ProfileState,
   type Proposal,
+  type SettingsUpdate,
 } from './client'
 
 export interface JobFilters {
@@ -45,6 +46,21 @@ export function useJobs(filters: JobFilters, enabled = true) {
     queryFn: () => unwrap(api.GET('/api/jobs', { params: { query: filters } })),
     placeholderData: keepPreviousData,
     enabled,
+  })
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: ['settings'],
+    queryFn: () => unwrap(api.GET('/api/settings')),
+  })
+}
+
+export function useSaveSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: SettingsUpdate) => unwrap(api.PUT('/api/settings', { body })),
+    onSuccess: (data) => qc.setQueryData(['settings'], data),
   })
 }
 

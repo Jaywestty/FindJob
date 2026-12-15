@@ -146,8 +146,9 @@ for `retention_days` (3 by default). Jobs you've applied to, given a status
 or written notes on are never deleted. Schedule it with
 cron or Windows Task Scheduler.
 
-For the digest, create a `.env` file (gitignored) and check it with
-`uv run setup_telegram.py`:
+For the digest, set the bot token and chat id on the web app's
+**Settings** page (it writes `.env` for you), or create a `.env` file
+(gitignored) yourself and check it with `uv run setup_telegram.py`:
 
 ```env
 TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
@@ -306,6 +307,7 @@ npm run gen:api    # regenerate API types after changing the API
 
 - Screenshots and a short demo in this README
 - Continuous integration running both test suites on every pull request
+- "Not interested" to hide a job from the list
 - Settings page for Telegram and retention (no `.env` editing)
 - Rescore progress reporting, like fetching has
 - More regional job boards, selected by country during onboarding
