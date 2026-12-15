@@ -11,6 +11,10 @@ your search is going.
 
 Everything runs on your own machine. Your CV never leaves it.
 
+![The ranked jobs list](docs/screenshots/jobs.jpeg)
+
+![The dashboard](docs/screenshots/dashboard.jpeg)
+
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -305,14 +309,11 @@ npm run gen:api    # regenerate API types after changing the API
 
 ## Roadmap
 
-- Screenshots and a short demo in this README
-- Continuous integration running both test suites on every pull request
-- "Not interested" to hide a job from the list
-- Settings page for Telegram and retention (no `.env` editing)
-- Rescore progress reporting, like fetching has
-- More regional job boards, selected by country during onboarding
+The roadmap is complete: continuous integration on every pull request,
+"Not interested", the settings page, rescore progress, country-selected
+regional job boards, and the screenshots above all shipped.
 
-Ideas and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and pull requests are still welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
