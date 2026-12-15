@@ -26,6 +26,7 @@ const NAV = [
   { to: '/applied', label: 'Applied' },
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/profile', label: 'Profile' },
+  { to: '/settings', label: 'Settings' },
 ]
 
 const TASK_RUNNING_LABEL: Record<string, string> = {
