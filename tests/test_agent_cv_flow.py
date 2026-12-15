@@ -14,7 +14,8 @@ from job_agent.orchestrator import Orchestrator
 from job_agent.steps import default_registry
 from job_ingest.db import save_jobs
 from job_ingest.models import Job
-from tests.cv_samples import JD, base_cv
+from tests.cv_samples import (DATA_ENTRY_JD, JD, base_cv,
+                              data_entry_base_cv)
 
 PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
             "write_cover_letter", "prepare_form_pack", "await_login",
@@ -99,6 +100,37 @@ class TestFullFlow(_Case):
         detail = self._step(run, "tailor_cv")["detail"]
         self.assertIn("rejected", detail)
         self.assertIn("999", detail)
+
+
+class TestDataEntryFlow(_Case):
+    """The same full pipeline on a non-engineering job and CV."""
+
+    def setUp(self):
+        super().setUp()
+        self.base_cv.write_text(yaml.safe_dump(data_entry_base_cv()),
+                                encoding="utf-8")
+        save_jobs([Job(title="Data Entry Clerk", company="Acme Logistics",
+                       description=DATA_ENTRY_JD, location="Lagos, Nigeria",
+                       url="https://boards.greenhouse.io/acmelogistics/jobs/9",
+                       source="greenhouse:acmelogistics")], self.db)
+        self.agent = Orchestrator(self.db, default_registry())
+
+    def test_data_entry_job_builds_a_cv_and_completes(self):
+        run = self.agent.create(2)
+        self.assertEqual(run["route"], "ats")
+        run = self._settle(run["id"])
+        self.assertEqual(run["status"], "waiting_for_user",
+                         [(s["name"], s["status"], s["detail"])
+                          for s in run["steps"]])
+        artifacts = Path(self.agent.artifacts_dir(run["id"]))
+        for name in ("jd.md", "tailoring_brief.md", "cv.docx",
+                     "ats_report.json", "application_pack.md"):
+            self.assertTrue((artifacts / name).is_file(), name)
+        self.assertEqual(self._step(run, "await_form_submission")["status"],
+                         "waiting_for_user")
+
+        run = self._settle(run["id"], decision="approved")
+        self.assertEqual(run["status"], "completed")
 
 
 if __name__ == "__main__":
