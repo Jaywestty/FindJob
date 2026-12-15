@@ -9,7 +9,6 @@ no error surfacing). pubDate is RFC-822, normalized via normalize_timestamp.
 from __future__ import annotations
 
 import logging
-import re
 import xml.etree.ElementTree as ET
 
 import requests
@@ -30,14 +29,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                          "Chrome/126.0 Safari/537.36"}
 DC_CREATOR = "{http://purl.org/dc/elements/1.1/}creator"
 
-_STRIP_HTML = re.compile(r"<[^>]+>")
-
 
 def _clean_html(text: str) -> str:
-    # RSS descriptions arrive entity-escaped; unescape after tag stripping.
-    import html as _html
-    text = _STRIP_HTML.sub(" ", _html.unescape(text or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    from ..crawler import clean_html
+    return clean_html(text)
 
 
 def _text(item: ET.Element, tag: str) -> str:

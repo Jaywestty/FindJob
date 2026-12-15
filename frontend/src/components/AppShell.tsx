@@ -124,13 +124,16 @@ export function AppShell() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-bar/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-6 px-6">
+        <div className="mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:gap-x-6 sm:px-6">
           <NavLink to="/" className="flex items-center gap-2 text-accent">
             <Logo />
             <span className="font-display text-lg font-semibold text-ink">JobTool</span>
           </NavLink>
           {configured && (
-            <nav aria-label="Main" className="flex items-center gap-1">
+            <nav
+              aria-label="Main"
+              className="order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 md:order-none md:mx-0 md:w-auto md:overflow-visible md:px-0"
+            >
               {NAV.map((item) => (
                 <NavLink
                   key={item.to}
@@ -148,13 +151,13 @@ export function AppShell() {
               ))}
             </nav>
           )}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <TaskStatus />
             {configured && <TaskActions />}
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
         <TaskBanner />
         <Outlet />
       </main>

@@ -9,7 +9,9 @@ semantic embeddings rather than keyword counting. A web app lets you browse
 the ranked list, track applications from first click to offer, and see how
 your search is going.
 
-Everything runs on your own machine. Your CV never leaves it.
+Everything runs on your own machine: CV parsing, storage and matching are
+local. A tailored CV or cover letter only leaves it when you approve sending
+an application.
 
 ![The ranked jobs list](docs/screenshots/jobs.jpeg)
 
@@ -242,9 +244,10 @@ A few decisions worth calling out:
   accounts, no cloud backend. The CV is read in memory and only a derived
   profile (contact details stripped) is saved. Job boards only ever see
   the search phrases and locations you approve.
-- **One owner for the data.** Only the API reads or writes SQLite. The web
-  app and scripts go through it, which keeps validation, migrations and
-  background tasks in one place.
+- **One owner for the data.** The web app never opens SQLite directly:
+  every screen goes through the API, which keeps validation, migrations and
+  background tasks in one place. Batch scripts (`onboard.py`, `ingest.py`,
+  `score.py`) share the same storage modules.
 - **Typed end to end.** Pydantic response models define the OpenAPI
   schema; the frontend's types are generated from it (`npm run gen:api`),
   not written by hand.
@@ -258,7 +261,7 @@ A few decisions worth calling out:
   retention live in YAML. Shared defaults (`config.yaml`) are committed;
   personal settings (`config.local.yaml`) are generated and deep-merged
   over them.
-- **Fast, deterministic tests.** 62 Python tests and 25 frontend tests
+- **Fast, deterministic tests.** 250+ Python tests and 30 frontend tests
   run in seconds with no network access: filters, scoring rules, the
   API/DB contract and migrations, CV onboarding, fetch progress and the
   main UI flows.

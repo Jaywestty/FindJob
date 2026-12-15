@@ -39,8 +39,9 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import (APIRouter, BackgroundTasks, FastAPI, File, Form,
-                     HTTPException, Query, UploadFile)
+                     HTTPException, Query, Request, UploadFile)
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel
@@ -64,6 +65,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_LOCAL_ORIGIN_RE = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+                              re.IGNORECASE)
+
+
+@app.middleware("http")
+async def refuse_cross_origin_writes(request: Request, call_next):
+    """State-changing requests must come from this machine's web app.
+
+    CORS only hides responses; it does not stop a random website from
+    POSTing to localhost in the user's browser. Origin is present on every
+    cross-origin browser POST, so a non-local Origin is refused outright.
+    Command-line clients (jobhunt.py, curl) send no Origin and still work.
+    """
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        if origin and not _LOCAL_ORIGIN_RE.match(origin):
+            return JSONResponse(
+                {"detail": "Cross-origin request refused"}, status_code=403)
+    return await call_next(request)
 
 # --------------------------------------------------------------------------
 # Region derivation (seeded from config.yaml groupings + aliases)

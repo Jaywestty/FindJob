@@ -49,17 +49,46 @@ CONNECT_TIMEOUT = 10
 READ_TIMEOUT = 30
 
 _STRIP_HTML = re.compile(r"<[^>]+>")
+# Preserve block structure so requirement lists survive ingestion: a CV
+# brief built from one flattened line loses every bullet.
+_BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_BLOCK_CLOSE_RE = re.compile(
+    r"</(?:p|div|li|ul|ol|h[1-6]|tr|section|article|table|blockquote)\s*>",
+    re.IGNORECASE)
+_BLOCK_OPEN_RE = re.compile(
+    r"<(?:p|div|ul|ol|h[1-6]|tr|section|article|table|blockquote)\b[^>]*>",
+    re.IGNORECASE)
+_LI_OPEN_RE = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
 
 # Module-level per-run total: one ingest process == one run, so this is
 # the run-wide count of detail-page fetches across all crawler sources.
 _RUN_DETAIL_FETCHES = 0
 
 
+def reset_run_counters() -> None:
+    """Start a new ingest run in this process (the API reuses the process).
+
+    Without this the detail-fetch cap is consumed by the first run and every
+    later run silently stops fetching detail pages.
+    """
+    global _RUN_DETAIL_FETCHES
+    _RUN_DETAIL_FETCHES = 0
+
+
 def clean_html(text: str) -> str:
-    """Strip tags + collapse whitespace (shared by crawler-based sources)."""
+    """Strip tags, unescape entities and keep paragraph/list structure."""
     import html as _html
-    text = _STRIP_HTML.sub(" ", _html.unescape(text or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    text = _html.unescape(text or "")
+    text = _BR_RE.sub("\n", text)
+    text = _LI_OPEN_RE.sub("\n- ", text)
+    text = _BLOCK_CLOSE_RE.sub("\n\n", text)
+    text = _BLOCK_OPEN_RE.sub("\n", text)
+    text = _STRIP_HTML.sub(" ", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[ \t\f\v]+", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 @dataclass
@@ -288,7 +317,12 @@ class Crawler:
 
 
 def existing_urls(db_path: str, urls: list[str]) -> set[str]:
-    """URLs already present in jobs.db (skip before fetching details)."""
+    """URLs already present in jobs.db (skip before fetching details).
+
+    Seeing a URL in a fresh sitemap/listing proves the posting is still
+    live, so refresh its last_seen_at here; otherwise the retention purge
+    deletes and re-inserts the same rows on every run.
+    """
     urls = [u for u in urls if u]
     if not urls:
         return set()
@@ -299,7 +333,13 @@ def existing_urls(db_path: str, urls: list[str]) -> set[str]:
                 chunk = urls[i:i + 500]
                 q = ("SELECT url FROM jobs WHERE url IN (%s)"
                      % ",".join("?" * len(chunk)))
-                have.update(r[0] for r in conn.execute(q, chunk).fetchall())
+                found = {r[0] for r in conn.execute(q, chunk).fetchall()}
+                if found:
+                    conn.execute(
+                        "UPDATE jobs SET last_seen_at = CURRENT_TIMESTAMP "
+                        "WHERE url IN (%s)" % ",".join("?" * len(chunk)),
+                        chunk)
+                    have.update(found)
             return have
     except Exception as exc:  # noqa: BLE001
         log.warning("existing_urls check failed (%s); fetching all", exc)
@@ -448,6 +488,5 @@ def extract_fallback(html: str) -> dict:
         title = soup.title.get_text(" ", strip=True)
     body = (soup.select_one(".job-description") or soup.find("article")
             or soup.find("main") or soup.body or soup)
-    text = body.get_text(" ", strip=True) if body else ""
-    text = re.sub(r"\s+", " ", text).strip()
+    text = clean_html(str(body)) if body else ""
     return {"title": title, "description": text}

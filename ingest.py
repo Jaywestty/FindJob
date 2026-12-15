@@ -17,6 +17,7 @@ import sys
 from typing import Callable
 
 from job_ingest.config import load_config
+from job_ingest.crawler import reset_run_counters
 from job_ingest.db import init_db, record_ingestion_run, save_jobs
 from job_ingest.dedup import dedup_hash, dedupe_jobs
 from job_ingest.filters import job_passes_filters
@@ -128,6 +129,9 @@ def main(argv: list[str] | None = None,
 
     db_path = args.db or cfg.db_path
     init_db(db_path)
+    # The API process is long-lived; each ingest starts a fresh detail-fetch
+    # budget instead of inheriting what earlier runs consumed.
+    reset_run_counters()
 
     per_source: dict[str, int] = {}
     failures: dict[str, str] = {}
@@ -138,6 +142,11 @@ def main(argv: list[str] | None = None,
     # coverage follows the filter config.
     role_searches = [cat.keywords[0] for cat in cfg.role_categories
                      if cat.keywords]
+    # Boards that only carry remote postings. When the person is not open to
+    # remote work they are skipped even if config.local.yaml still enables
+    # them (an older onboarding run, for example).
+    remote_only_sources = {"remoteok", "remotive", "himalayas", "jobicy",
+                           "weworkremotely", "workingnomads"}
     extra_fetchers = {
         "remoteok": lambda: fetch_remoteok_jobs(),
         "remotive": lambda: fetch_remotive_jobs(role_searches),
@@ -254,6 +263,9 @@ def main(argv: list[str] | None = None,
     for name, fetch in extra_fetchers.items():
         if not cfg.extra_sources.get(name, True):
             log.info("Source %s disabled in config; skipping", name)
+            continue
+        if not cfg.open_to_remote and name in remote_only_sources:
+            log.info("Source %s skipped: open_to_remote is false", name)
             continue
         prog.start(name)
         try:

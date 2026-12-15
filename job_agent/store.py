@@ -146,12 +146,13 @@ def finish_step(db_path: str, step_id: int, status: str, detail: str = "",
 
 
 def skip_open_steps(db_path: str, run_id: int) -> int:
-    """Mark pending/waiting steps skipped (used when a run is cancelled)."""
+    """Mark pending/running/waiting steps skipped (used on cancellation)."""
     with _connect(db_path) as conn:
         cur = conn.execute(
             "UPDATE application_steps SET status = 'skipped', "
             "finished_at = CURRENT_TIMESTAMP WHERE run_id = ? "
-            "AND status IN ('pending', 'waiting_for_user')", (run_id,))
+            "AND status IN ('pending', 'running', 'waiting_for_user')",
+            (run_id,))
         conn.commit()
         return cur.rowcount
 
@@ -245,13 +246,23 @@ def get_step(db_path: str, step_id: int) -> dict[str, Any] | None:
     return _step_row(row) if row is not None else None
 
 
-def first_pending_step(db_path: str, run_id: int) -> dict[str, Any] | None:
+def first_open_step(db_path: str, run_id: int) -> dict[str, Any] | None:
+    """The next step to execute: pending, or running after a crash.
+
+    A process that dies between start_step() and finish_step() leaves a
+    step in 'running'. It must be picked up again, otherwise advance()
+    skips it and can mark the whole run completed without doing the work.
+    """
     with _connect(db_path) as conn:
         row = conn.execute(
             "SELECT * FROM application_steps WHERE run_id = ? "
-            "AND status = 'pending' ORDER BY position LIMIT 1",
+            "AND status IN ('pending', 'running') ORDER BY position LIMIT 1",
             (run_id,)).fetchone()
     return _step_row(row) if row is not None else None
+
+
+# Kept under the old name for callers and tests written before the fix.
+first_pending_step = first_open_step
 
 
 def waiting_step(db_path: str, run_id: int) -> dict[str, Any] | None:

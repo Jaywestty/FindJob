@@ -55,6 +55,7 @@ class Config:
     retention_days: int = 3
     telegram_top_n: int = 10
     strict_filtering: bool = True
+    open_to_remote: bool = True
     role_categories: list[RoleCategory] = field(default_factory=list)
     seniority: SeniorityFilter = field(default_factory=SeniorityFilter)
     extra_sources: dict[str, bool] = field(default_factory=dict)
@@ -279,6 +280,7 @@ def load_config(path: str | Path, use_local: bool = True) -> Config:
         retention_days=int(data.get("retention_days", 3)),
         telegram_top_n=int(data.get("telegram_top_n", 10)),
         strict_filtering=bool(data.get("strict_filtering", True)),
+        open_to_remote=bool(data.get("open_to_remote", True)),
         role_categories=_parse_role_categories(data.get("role_categories", [])),
         seniority=_parse_seniority(data.get("seniority_filter", {})),
         extra_sources=_parse_extra_sources(data.get("extra_sources", {})),

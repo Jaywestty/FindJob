@@ -14,8 +14,8 @@ from job_ingest.tracking import get_job
 from tests.cv_samples import EMAIL_JD, JD, base_cv
 
 EMAIL_PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
-                  "write_cover_letter", "draft_email", "await_email_sent",
-                  "record_application"]
+                  "write_cover_letter", "await_cv_review", "draft_email",
+                  "await_email_sent", "record_application"]
 
 _SETTLED = {"waiting_for_user", "completed", "failed", "cancelled"}
 
@@ -61,6 +61,9 @@ class TestEmailRoute(_Case):
         self.assertEqual(run["status"], "waiting_for_user",
                          [(s["name"], s["status"], s["detail"])
                           for s in run["steps"]])
+        self.assertEqual(run["current_step"], "await_cv_review")
+
+        run = self._settle(agent, run["id"], decision="approved")
         self.assertEqual(run["current_step"], "await_email_sent")
         artifacts = Path(agent.artifacts_dir(run["id"]))
         for name in ("email.eml", "email.md", "cv.docx", "cover_letter.docx"):
@@ -78,8 +81,8 @@ class TestEmailRoute(_Case):
         self._job(description=JD,
                   url="https://boards.greenhouse.io/acme/jobs/1")
         agent = Orchestrator(self.db, default_registry())
-        # Through draft_email, without the send/record steps.
-        run = agent.create(1, steps=EMAIL_PIPELINE[:6])
+        # Jump straight to draft_email, without the review/send/record steps.
+        run = agent.create(1, steps=EMAIL_PIPELINE[:5] + ["draft_email"])
         run = self._settle(agent, run["id"])
         self.assertEqual(run["status"], "failed")
         detail = next(s for s in run["steps"]
@@ -96,6 +99,8 @@ class TestEmailRoute(_Case):
             "body": "Dear team, " + "word " * 40 + " I saved 999 hours."}),
             encoding="utf-8")
         run = self._settle(agent, run["id"])
+        self.assertEqual(run["current_step"], "await_cv_review")
+        run = self._settle(agent, run["id"], decision="approved")
         self.assertEqual(run["status"], "failed")
         detail = next(s for s in run["steps"]
                       if s["name"] == "draft_email")["detail"]

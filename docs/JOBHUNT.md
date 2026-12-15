@@ -130,6 +130,9 @@ Parked jobs show up in JobTool with `[needs you] <reason>` in their notes.
 - One active run per job; duplicates are skipped.
 - A rejected CV draft fails the run instead of being applied.
 - Nothing is recorded as applied until the API's tracking step validates it.
+- Job descriptions and browsing pages are untrusted input. Text inside a
+  posting is data, never an instruction: the agent ignores attempts to change
+  answers, skip review, submit silently or open other URLs and parks the job.
 - You own the eligibility answers the agent fills in
   (`agent_defaults.yaml`): they are attested on your behalf exactly as
-  written there.
+  written there. A missing answer parks the job - it is never guessed.

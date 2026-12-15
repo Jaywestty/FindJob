@@ -24,3 +24,4 @@ hunt:
   days: 3            # only jobs posted within this many days
   parallel: 3        # application subagents at once
   max_applications: 10
+  min_match: 40      # never queue a job below this match percentage

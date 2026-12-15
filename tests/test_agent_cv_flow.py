@@ -18,8 +18,8 @@ from tests.cv_samples import (DATA_ENTRY_JD, JD, base_cv,
                               data_entry_base_cv)
 
 PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
-            "write_cover_letter", "prepare_form_pack", "await_login",
-            "await_form_submission", "record_application"]
+            "write_cover_letter", "await_cv_review", "prepare_form_pack",
+            "await_login", "await_form_submission", "record_application"]
 
 ARTIFACTS = ("jd.md", "requirements.json", "tailoring_brief.md",
              "tailored_cv.json", "cv.md", "cv.txt", "cv.docx",
@@ -71,12 +71,16 @@ class TestFullFlow(_Case):
         self.assertEqual(run["status"], "waiting_for_user",
                          [(s["name"], s["status"], s["detail"])
                           for s in run["steps"]])
+        self.assertEqual(run["current_step"], "await_cv_review")
         artifacts = Path(self.agent.artifacts_dir(run["id"]))
-        for name in ARTIFACTS:
+        for name in ARTIFACTS[:10]:
             self.assertTrue((artifacts / name).is_file(), name)
         self.assertGreater(run["data"].get("ats_score", 0), 0)
-        self.assertEqual(self._step(run, "await_form_submission")["status"],
-                         "waiting_for_user")
+
+        run = self._settle(run["id"], decision="approved")
+        self.assertEqual(run["current_step"], "await_form_submission")
+        for name in ARTIFACTS[10:]:
+            self.assertTrue((artifacts / name).is_file(), name)
 
         run = self._settle(run["id"], decision="approved")
         self.assertEqual(run["status"], "completed")
@@ -122,12 +126,15 @@ class TestDataEntryFlow(_Case):
         self.assertEqual(run["status"], "waiting_for_user",
                          [(s["name"], s["status"], s["detail"])
                           for s in run["steps"]])
+        self.assertEqual(run["current_step"], "await_cv_review")
         artifacts = Path(self.agent.artifacts_dir(run["id"]))
         for name in ("jd.md", "tailoring_brief.md", "cv.docx",
-                     "ats_report.json", "application_pack.md"):
+                     "ats_report.json"):
             self.assertTrue((artifacts / name).is_file(), name)
-        self.assertEqual(self._step(run, "await_form_submission")["status"],
-                         "waiting_for_user")
+
+        run = self._settle(run["id"], decision="approved")
+        self.assertEqual(run["current_step"], "await_form_submission")
+        self.assertTrue((artifacts / "application_pack.md").is_file())
 
         run = self._settle(run["id"], decision="approved")
         self.assertEqual(run["status"], "completed")

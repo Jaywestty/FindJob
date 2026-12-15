@@ -10,7 +10,6 @@ via normalize_timestamp. Options (config extra_sources values): max_pages.
 from __future__ import annotations
 
 import logging
-import re
 
 import requests
 
@@ -25,13 +24,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                          "AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/126.0 Safari/537.36"}
 
-_STRIP_HTML = re.compile(r"<[^>]+>")
-
 
 def _clean_html(text: str) -> str:
-    import html as _html
-    text = _STRIP_HTML.sub(" ", _html.unescape(text or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    from ..crawler import clean_html
+    return clean_html(text)
 
 
 @with_retry(max_attempts=3, backoff_seconds=2.0,

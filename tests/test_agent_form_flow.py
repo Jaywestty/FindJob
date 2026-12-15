@@ -14,8 +14,8 @@ from job_ingest.tracking import get_job
 from tests.cv_samples import JD, base_cv
 
 FORM_PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
-                 "write_cover_letter", "prepare_form_pack", "await_login",
-                 "await_form_submission", "record_application"]
+                 "write_cover_letter", "await_cv_review", "prepare_form_pack",
+                 "await_login", "await_form_submission", "record_application"]
 
 _SETTLED = {"waiting_for_user", "completed", "failed", "cancelled"}
 
@@ -63,6 +63,9 @@ class TestFormRoute(_Case):
         self.assertEqual(run["status"], "waiting_for_user",
                          [(s["name"], s["status"], s["detail"])
                           for s in run["steps"]])
+        self.assertEqual(run["current_step"], "await_cv_review")
+
+        run = self._settle(agent, run["id"], decision="approved")
         self.assertEqual(run["current_step"], "await_form_submission")
         pack = (Path(agent.artifacts_dir(run["id"]))
                 / "application_pack.md")
@@ -86,6 +89,9 @@ class TestFormRoute(_Case):
         self.assertEqual(run["route"], "portal")
 
         run = self._settle(agent, run["id"])
+        self.assertEqual(run["current_step"], "await_cv_review")
+
+        run = self._settle(agent, run["id"], decision="approved")
         self.assertEqual(run["current_step"], "await_login")
         handoff = self._step(run, "await_login")["handoff"]
         self.assertEqual(handoff["kind"], "login")

@@ -144,9 +144,11 @@ def print_queue(jobs: list[dict[str, Any]]) -> None:
 # --------------------------------------------------------------------------
 
 def cmd_queue(args: argparse.Namespace, client: ApiClient) -> int:
-    days = args.days if args.days is not None else int(
-        (load_defaults().get("hunt") or {}).get("days", 3))
-    jobs = hunt.eligible_jobs(client, days=days, limit=args.limit)
+    hunt_cfg = load_defaults().get("hunt") or {}
+    days = args.days if args.days is not None else int(hunt_cfg.get("days", 3))
+    min_match = float(hunt_cfg.get("min_match", 0))
+    jobs = hunt.eligible_jobs(client, days=days, limit=args.limit,
+                              min_match=min_match)
     if args.json:
         print(json.dumps(jobs, indent=2, ensure_ascii=False))
     else:

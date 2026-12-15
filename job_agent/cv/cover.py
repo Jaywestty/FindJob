@@ -13,9 +13,7 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Inches, Pt
 
-from job_profile.analyze import count_skills
-
-from .base import BaseCV, Bullet, mentions, numbers_in
+from .base import BaseCV, Bullet, claim_problems, mentions
 from .requirements import Requirements
 from .tailor import TailoredCV
 
@@ -106,16 +104,14 @@ def validate_cover_letter(text: str, base: BaseCV,
     if placeholders:
         problems.append("unresolved placeholder(s): "
                         + ", ".join(placeholders))
-    invented = numbers_in(text) - base.numbers()
-    if invented:
-        problems.append("invents number(s): " + ", ".join(sorted(invented)))
-    target_skills = {s.lower() for s in (reqs.skills if reqs else [])}
-    unknown = [name for name, _count in count_skills(text)
-               if not base.knows_skill(name)
-               and name.lower() not in target_skills]
-    if unknown:
-        problems.append("mentions skill(s) not in your base CV: "
-                        + ", ".join(unknown))
+    # Remove the target job title before scanning skills: naming the role
+    # ("Kubernetes Engineer") is not the same claim as having the skill.
+    scan = text
+    if reqs and reqs.title:
+        scan = re.sub(re.escape(reqs.title), " ", scan, flags=re.IGNORECASE)
+    problems += claim_problems(
+        "letter", scan, base,
+        extra_organizations=(reqs.company if reqs else "",))
     return problems
 
 

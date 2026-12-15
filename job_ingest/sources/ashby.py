@@ -35,16 +35,14 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                          "AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/126.0 Safari/537.36"}
 
-_STRIP_HTML = re.compile(r"<[^>]+>")
 _RANGE_RE = re.compile(r"\$?\s*(\d[\d,]*)\s*(?:-|–|—|to)\s*\$?\s*(\d[\d,]*)",
                        re.IGNORECASE)
 _SINGLE_RE = re.compile(r"\$?\s*(\d[\d,]{3,})")
 
 
 def _clean_html(text: str) -> str:
-    import html as _html
-    text = _STRIP_HTML.sub(" ", _html.unescape(text or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    from ..crawler import clean_html
+    return clean_html(text)
 
 
 def _num(raw: str) -> float | None:

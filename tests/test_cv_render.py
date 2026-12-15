@@ -10,7 +10,7 @@ from job_agent.cv.cover import (build_cover_letter, find_placeholders,
                                 validate_cover_letter, write_cover_letter)
 from job_agent.cv.render import (render_docx, render_markdown, render_text,
                                  write_cv)
-from job_agent.cv.requirements import extract_requirements
+from job_agent.cv.requirements import Requirements, extract_requirements
 from job_agent.cv.tailor import deterministic_tailoring
 from tests.cv_samples import JD, base_cv
 
@@ -89,6 +89,16 @@ class TestCoverLetter(_Case):
                   + "word " * 90)
         problems = validate_cover_letter(letter, self.base, self.reqs)
         self.assertTrue(any("999" in p for p in problems), problems)
+
+    def test_target_skill_is_not_a_licence_to_claim_it(self):
+        reqs = Requirements(skills=["Kubernetes"], title="Backend Engineer",
+                            company="Acme Corp")
+        letter = ("Dear Hiring Manager,\n\n"
+                  + "I am excited about this role. " * 14
+                  + "I have deep Kubernetes experience.\n\n"
+                    "Sincerely,\nAda Example\n")
+        problems = validate_cover_letter(letter, self.base, reqs)
+        self.assertTrue(any("Kubernetes" in p for p in problems), problems)
 
     def test_write_cover_letter_files(self):
         letter = build_cover_letter(self.base, self.reqs, self.cv)

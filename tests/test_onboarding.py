@@ -235,6 +235,21 @@ class TestSaveAndLoad(unittest.TestCase):
             save_proposal(p, d)
             self.assertTrue(os.path.exists(os.path.join(d, "profile.yaml.bak")))
 
+    def test_reonboarding_preserves_hand_written_local_keys(self):
+        with _tmpdir() as d:
+            local = os.path.join(d, "config.local.yaml")
+            with open(local, "w") as f:
+                yaml.safe_dump({"retention_days": 7,
+                                "custom_section": {"keep": True}}, f)
+            p = propose(analyze_cv(SAMPLE_CV, today=TODAY), "Lagos, Nigeria")
+            p["open_to_remote"] = False
+            save_proposal(p, d)
+            with open(local) as f:
+                saved = yaml.safe_load(f)
+            self.assertEqual(saved["retention_days"], 7)
+            self.assertEqual(saved["custom_section"], {"keep": True})
+            self.assertFalse(saved["open_to_remote"])
+
     def test_missing_profile_message(self):
         with self.assertRaises(FileNotFoundError) as ctx:
             load_profile("does-not-exist.yaml")
