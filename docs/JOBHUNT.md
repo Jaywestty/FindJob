@@ -35,8 +35,9 @@ only then fetches and starts applying.
 `/jobhunt` and `/apply` drive a real browser, so a fresh clone needs a little
 wiring once:
 
-- **OpenCode** - the commands come from `.opencode/commands/` and are picked
-  up when you start a session in the repo.
+- **An agent** - OpenCode picks the commands up from `.opencode/commands/`;
+  other harnesses get the same two commands as skills from
+  `.agents/skills/` (mirrored in `.claude/skills/` for Claude Code).
 - **The browse browser tool** - install it and connect the browser extension
   with `browse install` (Chrome-family browsers use the extension). Without it
   the commands cannot open or fill pages.
