@@ -180,6 +180,33 @@ master CV in `base_cv.yaml`. See **[docs/JOBHUNT.md](docs/JOBHUNT.md)** for
 the walkthrough and **[docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md)**
 for how the run engine works.
 
+### First run
+
+1. Clone the repo and install: `uv sync`, then
+   `npm --prefix frontend ci && npm --prefix frontend run build`.
+2. Start the API: `uv run uvicorn api:app --host 127.0.0.1 --port 8000`
+   (the agent commands start it for you if it is not running).
+3. Open http://127.0.0.1:8000, upload your CV and set your location as
+   "City, Country" (e.g. "Lagos, Nigeria"). Review the roles, skills and
+   years it found, fix anything that is off, and save - that writes
+   `profile.yaml` and `config.local.yaml`.
+4. Copy `agent_defaults.example.yaml` to `agent_defaults.yaml` and fill in
+   your email, age, notice period, salary policy, eligibility answers and
+   hunt limits. Put your master CV in `base_cv.yaml` (see
+   `base_cv.example.yaml`).
+5. Run `browse install` and add its extension to your browser. It drives
+   your real browser profile, so your existing logins (Google, Indeed,
+   ...) stay signed in.
+6. In an OpenCode session in the repo, run `/jobhunt` or
+   `/apply <job id>`. It queues matching jobs, tailors each CV, fills the
+   forms and submits after a reviewer passes - stopping only for logins,
+   2FA and CAPTCHAs.
+
+Personal files (`profile.yaml`, `config.local.yaml`,
+`agent_defaults.yaml`, `base_cv.yaml`, `.env`, `jobs.db`, `applications/`)
+are gitignored and created per machine: a clone contains only the code,
+the examples and the skill.
+
 ## Tech stack
 
 | Layer | Choices |
