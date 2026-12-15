@@ -169,6 +169,9 @@ def db_path() -> str:
 
 
 def _db() -> sqlite3.Connection:
+    # A fresh install has no database yet: make sure the schema exists
+    # before any endpoint (health, stats, ...) queries it. Once per process.
+    _ensure_api_cols()
     con = sqlite3.connect(db_path())
     con.row_factory = sqlite3.Row
     return con
