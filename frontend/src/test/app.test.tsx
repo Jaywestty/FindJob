@@ -55,12 +55,18 @@ describe('first run', () => {
 
     await user.type(screen.getByLabelText('Where do you live?'), 'Lagos, Nigeria')
     expect(screen.queryByText(/Say where you live/)).not.toBeInTheDocument()
+    // Country-specific boards are offered, and can be unticked.
+    await user.click(screen.getByRole('checkbox', { name: /jobberman/ }))
     // Skill suggestions from the CV that aren't added yet.
     await user.click(screen.getByRole('button', { name: '+ Docker' }))
     await user.click(screen.getByRole('button', { name: 'Save and find jobs' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-    expect(saved).toMatchObject({ home_location: 'Lagos, Nigeria', boost_keywords: ['Django', 'Docker'] })
+    expect(saved).toMatchObject({
+      home_location: 'Lagos, Nigeria',
+      boost_keywords: ['Django', 'Docker'],
+      regional_sources: [{ id: 'jobberman', country: 'nigeria', enabled: false }],
+    })
     const put = calls.find((c) => c.method === 'PUT')!
     expect(put.url.searchParams.get('rescore')).toBe('false') // nothing stored to re-rank yet
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/ingest')).toBe(true)
