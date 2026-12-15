@@ -40,8 +40,10 @@ wiring once:
 - **The browse browser tool** - install it and connect the browser extension
   with `browse install` (Chrome-family browsers use the extension). Without it
   the commands cannot open or fill pages.
-- **The `cv-builder` skill** - ships in the repo at
-  `.opencode/skills/cv-builder/`, so OpenCode loads it automatically.
+- **The `cv-builder` skill** - ships in the repo following the Agent
+  Skills standard: `.agents/skills/cv-builder/` for most harnesses
+  (OpenCode, Codex, Cursor, Gemini CLI, ...), mirrored in
+  `.claude/skills/` for Claude Code. Your agent loads it automatically.
 - **Your answers** - copy `agent_defaults.example.yaml` to
   `agent_defaults.yaml` and fill in your email, age, eligibility, notice
   period and limits. It is gitignored and never shared.
