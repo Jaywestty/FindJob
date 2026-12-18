@@ -22,7 +22,8 @@ PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
             "await_login", "await_form_submission", "record_application"]
 
 ARTIFACTS = ("jd.md", "requirements.json", "tailoring_brief.md",
-             "tailored_cv.json", "cv.md", "cv.txt", "cv.docx",
+             "tailored_cv.json", "Ada Example CV.md", "Ada Example CV.txt",
+             "Ada Example CV.docx",
              "ats_report.json", "cover_letter.txt", "cover_letter.docx",
              "form_fields.json", "application_pack.md")
 
@@ -128,7 +129,7 @@ class TestDataEntryFlow(_Case):
                           for s in run["steps"]])
         self.assertEqual(run["current_step"], "await_cv_review")
         artifacts = Path(self.agent.artifacts_dir(run["id"]))
-        for name in ("jd.md", "tailoring_brief.md", "cv.docx",
+        for name in ("jd.md", "tailoring_brief.md", "Bola Example CV.docx",
                      "ats_report.json"):
             self.assertTrue((artifacts / name).is_file(), name)
 
