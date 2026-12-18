@@ -24,7 +24,8 @@ PIPELINE = ["fetch_jd", "extract_requirements", "tailor_cv", "ats_check",
 ARTIFACTS = ("jd.md", "requirements.json", "tailoring_brief.md",
              "tailored_cv.json", "Ada Example CV.md", "Ada Example CV.txt",
              "Ada Example CV.docx",
-             "ats_report.json", "cover_letter.txt", "cover_letter.docx",
+             "ats_report.json", "Ada Example Cover Letter.txt",
+             "Ada Example Cover Letter.docx",
              "form_fields.json", "application_pack.md")
 
 _SETTLED = {"waiting_for_user", "completed", "failed", "cancelled"}
