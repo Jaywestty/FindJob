@@ -14,7 +14,7 @@ Read `docs/JOBHUNT.md` and `docs/AGENT_WORKFLOW.md` before acting, and `agent_de
 2. The moment health answers, bring up the web UI too: run `npm --prefix frontend run build` (a few seconds, keeps the served app current), then open `http://127.0.0.1:8000/applications` in the browser (browse tools, group `jobhunt`, keep the tab open) so the person watches every run as it happens.
 3. First run only: if the app or the personal files are not set up yet, walk the person through the first-run section below before going further.
 4. Refresh jobs: `POST /api/ingest`, then poll `GET /api/health` until `tasks.ingest.state` is not `running`.
-5. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>`. If it is empty, say so and stop.
+5. Build the queue: `uv run python jobhunt.py queue --limit <max_applications>` (it already drops jobs below `hunt.min_match` and remote postings not open to the applicant). If it is empty, say so and stop.
 
 ### First run (skip whatever is already in place)
 
@@ -24,6 +24,12 @@ Read `docs/JOBHUNT.md` and `docs/AGENT_WORKFLOW.md` before acting, and `agent_de
 4. **Settings.** Telegram digest and retention are edited on the web app's Settings page (`/settings`) - point the person there instead of asking.
 
 ## 2. Apply in batches
+
+Quality over volume - every application must be worth a reply and an interview:
+- Never force an application on a posting that does not genuinely fit. If the fit is weak, the posting looks like spam, a duplicate or a staffing-agency repost, or it has no real description, park it: `uv run python jobhunt.py needs-you --job <id> --reason "low quality posting"`.
+- Tailor for real: the CV leads with the bullets that match this posting, and the cover letter names the company and the role and says why this job.
+- A required answer you do not have is a reason to park, never to guess.
+- Anything less than a PASS from the reviewer means no submission.
 
 Use `hunt.parallel` from `agent_defaults.yaml` (default 3). For each batch, spawn one `general` subagent per job with the prompt below, wait for all of them, then take the next batch. Stop after `hunt.max_applications` runs (or the optional cap above).
 
@@ -56,7 +62,7 @@ Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, 
 - If the page shows a Cloudflare / "Verify you are human" box: click the checkbox once with a normal click and wait a few seconds for the page to clear. If it stays, call the browse handoff for this tab with the message "Click Verify in the page, then Continue" and wait for the outcome. When it returns `continued`, re-read the page and carry on - do not park the run. Park with `needs-you` only if the handoff times out or the wall comes back.
 
 **3. Review before submitting**
-- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read the CV files in applications/run-<run>/ (named after the applicant), ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned and honest (no invented facts), the ATS report has no errors, the uploaded file is this run's cv.docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled. Reply PASS or FAIL with reasons."
+- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read the CV files in applications/run-<run>/ (named after the applicant), ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned, targeted to this posting and honest (no invented facts), the cover letter is specific to this company and role, the ATS report has no errors, the uploaded file is this run's CV docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled, and nothing (typo, placeholder, wrong name or file) would make a recruiter reject it on sight. Reply PASS only if this is a quality application likely to get a reply; otherwise FAIL with reasons."
 - If the reviewer says FAIL, fix it or park the job with `needs-you`. Only continue on PASS.
 
 **4. Submit and record**
