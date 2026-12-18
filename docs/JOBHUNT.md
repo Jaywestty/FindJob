@@ -124,7 +124,9 @@ Still human, because no agent can do it honestly:
 - **Email-only applications.** The mail is drafted (`email.eml`) but cannot
   be sent without your mail credentials, so they are parked as
   `[needs you]`.
-- **Cloudflare / CAPTCHA walls** - parked, never retry-looped.
+- **Cloudflare / CAPTCHA walls** - the agent tries the verify box once, then
+  hands the tab to you to click it, and the run continues after you verify.
+  It is parked only if the wall does not clear.
 
 Parked jobs show up in JobTool with `[needs you] <reason>` in their notes.
 
