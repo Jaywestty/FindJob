@@ -134,6 +134,17 @@ class TestPurge(_DBCase):
             ids = [r[0] for r in c.execute("SELECT id FROM jobs")]
         self.assertEqual(ids, [1])
 
+    def test_old_postings_can_be_purged_too(self):
+        save_jobs([_job(1), _job(2, posted_date=None)], self.db)
+        save_jobs([_job(1)], self.db)  # still listed: last_seen refreshed
+        self.assertEqual(purge_stale_jobs(self.db, 3), 0)
+        self.assertEqual(
+            purge_stale_jobs(self.db, 3, max_posted_age_days=3), 1)
+        with sqlite3.connect(self.db) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM jobs")]
+        # The undated posting cannot be judged, so it stays.
+        self.assertEqual(ids, [2])
+
     def test_jobs_with_an_active_application_run_survive(self):
         from job_agent.store import create_run, ensure_agent_tables
 
