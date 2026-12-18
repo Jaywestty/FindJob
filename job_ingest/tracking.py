@@ -116,10 +116,13 @@ def set_not_interested(db_path: str, job_id: int, value: bool) -> bool:
         return cur.rowcount > 0
 
 
-def purge_stale_jobs(db_path: str, days_threshold: int) -> int:
+def purge_stale_jobs(db_path: str, days_threshold: int,
+                     max_posted_age_days: int | None = None) -> int:
     """Delete postings no fetch has seen for more than days_threshold days
     (closed or expired listings). A job that is still listed is seen again
-    on every fetch, so it stays however old it is.
+    on every fetch, so it stays however old it is - unless
+    max_posted_age_days is set: then an untracked posting posted longer ago
+    than that is deleted too, so the board only keeps fresh jobs.
 
     Never deleted: jobs you applied to, gave a status or wrote notes on,
     jobs you explicitly hid, and jobs with an active application run (the
@@ -145,9 +148,12 @@ def purge_stale_jobs(db_path: str, days_threshold: int) -> int:
                 "AND id NOT IN (SELECT job_id FROM application_runs "
                 "WHERE status IN ('planned', 'running', 'waiting_for_user')) "
             )
+        stale = ("COALESCE(last_seen_at, created_at) < "
+                 f"datetime('now', '-{int(days_threshold)} days')")
+        if max_posted_age_days is not None:
+            stale = (f"({stale} OR date(posted_date) < "
+                     f"date('now', '-{int(max_posted_age_days)} days'))")
         cur = conn.execute(
-            "DELETE FROM jobs WHERE " + protected
-            + "AND COALESCE(last_seen_at, created_at) < "
-            f"datetime('now', '-{int(days_threshold)} days')")
+            "DELETE FROM jobs WHERE " + protected + "AND " + stale)
         conn.commit()
         return cur.rowcount
