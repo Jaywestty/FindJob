@@ -105,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # 4. purge stale unapplied rows
     try:
-        purged = purge_stale_jobs(db_path, cfg.retention_days)
+        purged = purge_stale_jobs(db_path, cfg.retention_days,
+                              cfg.max_posted_age_days)
     except Exception as exc:  # noqa: BLE001
         log.error("Purge failed: %s: %s", type(exc).__name__, exc)
         purged = 0
