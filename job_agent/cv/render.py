@@ -8,6 +8,7 @@ so this phase adds no converter dependency.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from docx import Document
@@ -188,13 +189,22 @@ def render_docx(cv: TailoredCV, path: str | Path) -> Path:
     return out
 
 
+def cv_stem(cv: TailoredCV) -> str:
+    """The CV file stem for this person, e.g. "Fadairo Oluwajuwon CV"."""
+    name = re.sub(r"[^\w\- ]+", "", cv.contact.name or "")
+    name = re.sub(r"\s+", " ", name).strip()
+    return f"{name} CV" if name else "cv"
+
+
 def write_cv(cv: TailoredCV, out_dir: str | Path) -> dict[str, str]:
-    """Write cv.md, cv.txt and cv.docx. Returns the paths by format."""
+    """Write the CV as markdown, text and DOCX, named after the person.
+    Returns the paths by format."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    md = out / "cv.md"
-    txt = out / "cv.txt"
+    stem = cv_stem(cv)
+    md = out / f"{stem}.md"
+    txt = out / f"{stem}.txt"
     md.write_text(render_markdown(cv), encoding="utf-8")
     txt.write_text(render_text(cv), encoding="utf-8")
-    docx = render_docx(cv, out / "cv.docx")
+    docx = render_docx(cv, out / f"{stem}.docx")
     return {"md": str(md), "txt": str(txt), "docx": str(docx)}
