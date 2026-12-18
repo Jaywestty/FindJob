@@ -293,7 +293,7 @@ class WriteCoverLetter:
         else:
             text = build_cover_letter(base, reqs, cv)
             source = "the template"
-        files = write_cover_letter(text, artifacts)
+        files = write_cover_letter(text, artifacts, name=base.contact.name)
         ctx.data.update({"cover_txt": files["txt"],
                          "cover_docx": files["docx"]})
         return StepResult(
