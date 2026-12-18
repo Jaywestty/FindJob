@@ -63,7 +63,8 @@ only what's left, best match first.
   jobs match you, and applications per day.
 - **Freshest first.** New postings lead the list (sort by match with one
   click), and postings that are no longer listed are cleared out after
-  every fetch, so the list stays current.
+  every fetch - or all untracked postings older than a set window with
+  `max_posted_age_days` - so the list stays current.
 - **Live progress.** Fetching runs in the background with a real progress
   bar, the source being searched and an estimate of the time left.
 - **Daily automation.** One command fetches, scores and sends a Telegram
@@ -148,7 +149,8 @@ your previous files as `*.bak`.
 
 `uv run run_daily.py` fetches, scores only the new rows, sends a Telegram
 digest of the run's best matches and clears out postings no fetch has seen
-for `retention_days` (3 by default). Jobs you've applied to, given a status
+for `retention_days` (3 by default), or posted longer ago than
+`max_posted_age_days` when set (off by default). Jobs you've applied to, given a status
 or written notes on are never deleted. Schedule it with
 cron or Windows Task Scheduler.
 
