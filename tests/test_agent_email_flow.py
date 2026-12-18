@@ -66,7 +66,7 @@ class TestEmailRoute(_Case):
         run = self._settle(agent, run["id"], decision="approved")
         self.assertEqual(run["current_step"], "await_email_sent")
         artifacts = Path(agent.artifacts_dir(run["id"]))
-        for name in ("email.eml", "email.md", "cv.docx", "cover_letter.docx"):
+        for name in ("email.eml", "email.md", "Ada Example CV.docx", "Ada Example Cover Letter.docx"):
             self.assertTrue((artifacts / name).is_file(), name)
         self.assertEqual(get_job(self.db, 1)["applied"], 0)  # not sent yet
 
