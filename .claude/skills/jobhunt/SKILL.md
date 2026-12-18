@@ -52,11 +52,11 @@ Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, 
   - Google account chooser or login: always select the account for **`applicant.email`** from `agent_defaults.yaml`. NEVER type a password or a 2FA code - if one is asked for, park the job with `needs-you` and stop.
   - Accept terms and consent checkboxes. Never fill hidden honeypot fields (for example "Company website").
 - If any required answer (including either eligibility key above) is missing from the pack or `agent_defaults.yaml`, park the job with `needs-you` and stop. Never invent an eligibility or legal answer.
-- Upload `applications/run-<run>/cv.docx`. Stage it in `%TEMP%` first: browse's file roots are the temp folder.
+- Upload the CV docx from `applications/run-<run>/` (named after the applicant, e.g. `Fadairo Oluwajuwon CV.docx`). Stage it in `%TEMP%` first: browse's file roots are the temp folder.
 - If the page shows a Cloudflare / "Verify you are human" box: click the checkbox once with a normal click and wait a few seconds for the page to clear. If it stays, call the browse handoff for this tab with the message "Click Verify in the page, then Continue" and wait for the outcome. When it returns `continued`, re-read the page and carry on - do not park the run. Park with `needs-you` only if the handoff times out or the wall comes back.
 
 **3. Review before submitting**
-- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read applications/run-<run>/cv.md, ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned and honest (no invented facts), the ATS report has no errors, the uploaded file is this run's cv.docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled. Reply PASS or FAIL with reasons."
+- Spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read the CV files in applications/run-<run>/ (named after the applicant), ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned and honest (no invented facts), the ATS report has no errors, the uploaded file is this run's cv.docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled. Reply PASS or FAIL with reasons."
 - If the reviewer says FAIL, fix it or park the job with `needs-you`. Only continue on PASS.
 
 **4. Submit and record**
