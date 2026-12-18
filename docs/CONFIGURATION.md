@@ -33,6 +33,7 @@ the web app or `uv run score.py --rescore`.
 | `language_gate` | `languages` lists requirement patterns per language; `block_languages` picks which ones drop a job (onboarding leaves out the ones you speak). Also drops descriptions that aren't mostly English |
 | `remote_scope` | Classifies remote postings as `worldwide` or `restricted`, judged from where you live |
 | `retention_days` | After every fetch (web app or daily run), delete postings no fetch has seen for this many days, i.e. closed or expired listings (default 3). Jobs you applied to, gave a status or wrote notes on are never deleted |
+| `max_posted_age_days` | Also delete untracked postings posted longer ago than this many days, even while a source still lists them (default: off). Same protections as `retention_days` |
 | `db_path` | SQLite file (default `jobs.db`) |
 
 ## Matching (`profile.yaml`)
