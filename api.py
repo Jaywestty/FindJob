@@ -446,8 +446,9 @@ def _purge_stale() -> int:
     from job_ingest.config import load_config
     from job_ingest.tracking import purge_stale_jobs
     try:
-        days = load_config(BASE_DIR / "config.yaml").retention_days
-        return purge_stale_jobs(db_path(), days)
+        cfg = load_config(BASE_DIR / "config.yaml")
+        return purge_stale_jobs(db_path(), cfg.retention_days,
+                                cfg.max_posted_age_days)
     except Exception as exc:  # noqa: BLE001
         log.warning("Purge after fetch failed: %s: %s",
                     type(exc).__name__, exc)
