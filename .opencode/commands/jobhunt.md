@@ -50,6 +50,7 @@ Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, 
   - Google account chooser or login: always select the account for **`applicant.email`** from `agent_defaults.yaml`. NEVER type a password or a 2FA code - if one is asked for, park the job with `needs-you` and stop.
   - Accept terms and consent checkboxes. Never fill hidden honeypot fields (for example "Company website").
 - If any required answer (including either eligibility key above) is missing from the pack or `agent_defaults.yaml`, park the job with `needs-you` and stop. Never invent an eligibility or legal answer.
+- If the posting is tied to a country you are not in (on-site abroad, or "United States only" and the like) and it is not worldwide remote, park it with `needs-you` - do not apply.
 - Upload `applications/run-<run>/cv.docx`. Stage it in `%TEMP%` first: browse's file roots are the temp folder.
 - If the page shows a Cloudflare / "Verify you are human" box: click the checkbox once with a normal click and wait a few seconds for the page to clear. If it stays, call the browse handoff for this tab with the message "Click Verify in the page, then Continue" and wait for the outcome. When it returns `continued`, re-read the page and carry on - do not park the run. Park with `needs-you` only if the handoff times out or the wall comes back.
 
