@@ -20,9 +20,9 @@ job posting ───┘                                                   │
                                      │
               ┌──────────────────────┼───────────────────────┐
               ▼                      ▼                       ▼
-          cv.md / cv.txt         cv.docx               ats_report.json
+          <your name> CV.md / .txt   <your name> CV.docx   ats_report.json
                                                               │
-                                                     cover_letter.txt/.docx
+                                                      <your name> Cover Letter.txt/.docx
 ```
 
 Steps are registered in `job_agent/steps.py` and run in this order for
@@ -130,9 +130,9 @@ In `applications/run-<id>/` (gitignored):
 | `requirements.json` | extract_requirements |
 | `tailoring_brief.md` | tailor_cv |
 | `tailored_cv.yaml` | *optional, by the agent or you* |
-| `tailored_cv.json`, `cv.md`, `cv.txt`, `cv.docx` | tailor_cv |
+| `tailored_cv.json`, `<your name> CV.md`, `.txt`, `.docx` | tailor_cv |
 | `ats_report.json` | ats_check |
-| `cover_letter.md` (optional), `cover_letter.txt`, `cover_letter.docx` | write_cover_letter |
+| `cover_letter.md` (optional), `<your name> Cover Letter.txt`, `.docx` | write_cover_letter |
 
 PDF is intentionally not generated yet: the browser can print the DOCX/HTML
 preview in a later phase without adding a converter dependency.
