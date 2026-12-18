@@ -183,7 +183,7 @@ class TailorCV:
         bullets = sum(len(role.bullets) for role in tailored.experience)
         return StepResult(
             status="done",
-            detail=f"tailored {bullets} bullet(s) and wrote cv.md, cv.txt and cv.docx")
+            detail=f"tailored {bullets} bullet(s) and wrote {Path(files['md']).name}, {Path(files['txt']).name} and {Path(files['docx']).name}")
 
     def validate(self, ctx: StepContext, result: StepResult) -> Validation:
         for key in ("tailored_path", "cv_docx", "cv_txt"):
@@ -194,10 +194,12 @@ class TailorCV:
         try:
             doc = Document(str(ctx.data["cv_docx"]))
         except Exception as exc:  # noqa: BLE001
-            return Validation(False, f"cv.docx cannot be reopened: {exc}")
+            return Validation(
+                False, f"{Path(str(ctx.data['cv_docx'])).name} cannot be reopened: {exc}")
         if doc.tables or doc.inline_shapes:
             return Validation(
-                False, "cv.docx contains a table or image, which ATS parsers drop")
+                False, f"{Path(str(ctx.data['cv_docx'])).name} contains a table or image, "
+                       "which ATS parsers drop")
         return Validation(True, "tailored CV rendered and re-readable")
 
 
