@@ -53,6 +53,9 @@ class Config:
     ashby_companies: list[str] = field(default_factory=list)
     db_path: str = "jobs.db"
     retention_days: int = 3
+    # Also purge untracked postings older than this many days (None: keep
+    # them while the source still lists them).
+    max_posted_age_days: int | None = None
     telegram_top_n: int = 10
     strict_filtering: bool = True
     open_to_remote: bool = True
@@ -278,6 +281,9 @@ def load_config(path: str | Path, use_local: bool = True) -> Config:
         ashby_companies=_str_list("ashby_companies"),
         db_path=str(data.get("db_path", "jobs.db")),
         retention_days=int(data.get("retention_days", 3)),
+        max_posted_age_days=(int(data["max_posted_age_days"])
+                             if data.get("max_posted_age_days") is not None
+                             else None),
         telegram_top_n=int(data.get("telegram_top_n", 10)),
         strict_filtering=bool(data.get("strict_filtering", True)),
         open_to_remote=bool(data.get("open_to_remote", True)),
