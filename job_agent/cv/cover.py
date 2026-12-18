@@ -136,11 +136,20 @@ def render_cover_docx(text: str, path: str | Path) -> Path:
     return out
 
 
-def write_cover_letter(text: str, out_dir: str | Path) -> dict[str, str]:
-    """Write cover_letter.txt and cover_letter.docx."""
+def _cover_stem(name: str | None) -> str:
+    """The cover letter file stem, e.g. "Fadairo Oluwajuwon Cover Letter"."""
+    clean = re.sub(r"[^\w\- ]+", "", name or "")
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return f"{clean} Cover Letter" if clean else "cover_letter"
+
+
+def write_cover_letter(text: str, out_dir: str | Path,
+                       name: str | None = None) -> dict[str, str]:
+    """Write the cover letter as text and DOCX, named after the person."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    txt = out / "cover_letter.txt"
+    stem = _cover_stem(name)
+    txt = out / f"{stem}.txt"
     txt.write_text(text, encoding="utf-8")
-    docx = render_cover_docx(text, out / "cover_letter.docx")
+    docx = render_cover_docx(text, out / f"{stem}.docx")
     return {"txt": str(txt), "docx": str(docx)}
