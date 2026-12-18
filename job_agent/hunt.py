@@ -12,9 +12,12 @@ the CLI and the subagents driving it cannot drift.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol
+
+from job_profile.vocab import COUNTRY_GROUPS
 
 # A run in one of these states means the job is already being worked on.
 ACTIVE_RUN_STATUSES = ("planned", "running", "waiting_for_user")
@@ -63,10 +66,33 @@ def is_needs_you(job: dict[str, Any]) -> bool:
     return NEEDS_YOU_MARK in str(job.get("notes") or "")
 
 
+def location_countries(location: str | None) -> set[str]:
+    """Country names mentioned in a job location ("Berlin, Germany")."""
+    text = f" {str(location or '').lower()} "
+    return {c for c in COUNTRY_GROUPS
+            if re.search(r"(?<![a-z])" + re.escape(c) + r"(?![a-z])", text)}
+
+
+def is_foreign(job: dict[str, Any], home_country: str) -> bool:
+    """The posting is tied to a country that is not the applicant's.
+
+    A worldwide-remote posting is open to anyone, so it is never foreign.
+    A location with no recognizable country is not foreign either: there is
+    nothing to prove it.
+    """
+    if str(job.get("remote_scope") or "").strip().lower() == "worldwide":
+        return False
+    countries = location_countries(job.get("location"))
+    if not countries:
+        return False
+    return home_country.strip().lower() not in countries
+
+
 def eligible_jobs(client: HuntClient, days: int = 3,
                   today: date | None = None,
                   limit: int = 50,
-                  min_match: float = 0.0) -> list[dict[str, Any]]:
+                  min_match: float = 0.0,
+                  home_country: str = "") -> list[dict[str, Any]]:
     """Fresh, unapplied jobs with no active run and no "needs you" mark,
     best match first.
 
@@ -74,9 +100,10 @@ def eligible_jobs(client: HuntClient, days: int = 3,
     counts, Dec 10 does not. Jobs with no posting date are skipped - there
     is no way to know they are fresh.
 
-    Jobs below ``min_match`` and remote postings classified as restricted
-    (not open to the applicant's location) are not worth an application, so
-    they never enter the queue.
+    Jobs below ``min_match``, remote postings classified as restricted
+    (not open to the applicant's location) and postings tied to a country
+    other than ``home_country`` (unless worldwide remote) are not worth an
+    application, so they never enter the queue.
     """
     today = today or date.today()
     cutoff = today - timedelta(days=days)
@@ -90,6 +117,8 @@ def eligible_jobs(client: HuntClient, days: int = 3,
         if float(job.get("match_percentage") or 0) < float(min_match):
             continue
         if str(job.get("remote_scope") or "").strip().lower() == "restricted":
+            continue
+        if home_country and is_foreign(job, home_country):
             continue
         posted = posted_day(job)
         if posted is None or posted < cutoff:

@@ -53,6 +53,18 @@ def base_cv_path() -> Path:
     return Path(db_path()).parent / "base_cv.yaml"
 
 
+def home_country() -> str:
+    """The country part of the saved home location ("Lagos, Nigeria")."""
+    try:
+        data = yaml.safe_load(
+            (BASE_DIR / "profile.yaml").read_text(encoding="utf-8")) or {}
+        home = ((data.get("onboarding") or {}).get("home_location")
+                or data.get("home_location") or "")
+        return str(home).split(",")[-1].strip().lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def load_defaults() -> dict[str, Any]:
     if not DEFAULTS_FILE.is_file():
         return {}
@@ -148,7 +160,8 @@ def cmd_queue(args: argparse.Namespace, client: ApiClient) -> int:
     days = args.days if args.days is not None else int(hunt_cfg.get("days", 3))
     min_match = float(hunt_cfg.get("min_match", 0))
     jobs = hunt.eligible_jobs(client, days=days, limit=args.limit,
-                              min_match=min_match)
+                              min_match=min_match,
+                              home_country=home_country())
     if args.json:
         print(json.dumps(jobs, indent=2, ensure_ascii=False))
     else:

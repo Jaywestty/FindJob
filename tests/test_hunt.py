@@ -18,12 +18,12 @@ from tests.cv_samples import BASE_CV
 
 def _job(n: int, days_ago: int | None = 1, match: float = 50.0,
          applied: bool = False, notes: str | None = None,
-         remote_scope: str = "") -> dict:
+         remote_scope: str = "", location: str = "Remote") -> dict:
     posted = (None if days_ago is None else
               (date.today() - timedelta(days=days_ago)).isoformat()
               + "T10:00:00+00:00")
     return {"id": n, "title": f"Job {n}", "company": "Acme",
-            "location": "Remote", "posted_date": posted,
+            "location": location, "posted_date": posted,
             "match_percentage": match, "applied": applied, "notes": notes,
             "remote_scope": remote_scope}
 
@@ -113,6 +113,24 @@ class TestQueue(unittest.TestCase):
                              _job(2, remote_scope="restricted"),
                              _job(3, remote_scope="unknown")])
         self.assertEqual([j["id"] for j in hunt.eligible_jobs(client)], [1, 3])
+
+    def test_foreign_country_jobs_are_not_queued(self):
+        client = FakeClient([
+            _job(1, location="Lagos, Nigeria"),
+            _job(2, location="San Francisco, United States"),
+            _job(3, location="Berlin, Germany"),
+            _job(4, location="Karachi, Pakistan"),
+            _job(5, location="Remote"),
+            _job(6, location="San Francisco, United States",
+                 remote_scope="worldwide"),
+        ])
+        self.assertEqual(
+            [j["id"] for j in hunt.eligible_jobs(client, home_country="nigeria")],
+            [1, 5, 6])
+
+    def test_no_home_country_keeps_the_old_behaviour(self):
+        client = FakeClient([_job(1, location="San Francisco, United States")])
+        self.assertEqual([j["id"] for j in hunt.eligible_jobs(client)], [1])
 
 
 class _Artifacts(unittest.TestCase):
