@@ -68,7 +68,9 @@ needs a little wiring:
 - not marked `[needs you]` in its notes
 
 It is sorted by match percentage, best first, and capped by
-`hunt.max_applications`.
+`hunt.max_applications`. Postings below `hunt.min_match` (the example sets
+60) or classified as remote-restricted never enter it - a weak match is not
+worth an application.
 
 ## The CLI
 
