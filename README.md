@@ -42,7 +42,7 @@ only what's left, best match first.
   JobTool works out your role families, skills, years of experience, spoken
   languages and location, then shows you what it found to confirm or edit.
   No config files to write.
-- **20+ sources.** LinkedIn, Indeed and Glassdoor for each of your
+- **20+ job boards.** LinkedIn, Indeed and Glassdoor for each of your
   locations; company career boards on Greenhouse, Lever and Ashby;
   remote-job APIs (RemoteOK, Remotive, Himalayas, Jobicy, We Work Remotely,
   Working Nomads, Arbeitnow, Python.org, Hacker News "Who is hiring");
@@ -82,7 +82,7 @@ only what's left, best match first.
  Your CV ──► onboarding ──► profile.yaml + config.local.yaml (personal, gitignored)
                                    │
                                    ▼
- 20+ sources ──► fetch ──► dedupe ──► role · seniority · language · remote gates
+ 20+ boards ──► fetch ──► dedupe ──► role · seniority · language · remote gates
                                    │
                                    ▼
                          SQLite (jobs.db) ◄──── embeddings + rules ──► match %
@@ -180,6 +180,11 @@ ready-made commands ship for [OpenCode](https://opencode.ai):
   fetches fresh jobs, queues the best matches and applies in parallel
   batches, with a reviewer subagent checking each application before
   submission.
+
+`/apply` never submits on its own - it stops before the final submit and the
+person does it. `/jobhunt` submits each application itself, but only after
+its reviewer subagent passes it, and it still stops for logins, 2FA and
+CAPTCHAs.
 
 Every agent entry point follows the [Agent Skills](https://agentskills.io)
 open standard: the canonical copies are in `.agents/skills/` (read by
