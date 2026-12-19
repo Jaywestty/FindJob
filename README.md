@@ -47,7 +47,7 @@ only what's left, best match first.
   remote-job APIs (RemoteOK, Remotive, Himalayas, Jobicy, We Work Remotely,
   Working Nomads, Arbeitnow, Python.org, Hacker News "Who is hiring");
   country boards (Jobberman and MyJobMag for Nigeria, NordicTechJobs and
-  EnglishJobs for Sweden), turned on automatically for where you live.
+  EnglishJobs for Sweden), offered during onboarding for where you live.
 - **Filters before anything is stored.** Postings are deduplicated and must
   pass a role filter, a seniority filter matched to your experience, a
   language gate (drops jobs requiring languages you don't speak) and a
@@ -58,7 +58,8 @@ only what's left, best match first.
   transparent rules (title and skill boosts, experience and location
   penalties) into a 0–100 match score.
 - **Application tracking.** Mark jobs as applied, move them across a
-  Pending → Interview → Offer board by drag and drop, and keep notes.
+  Pending → Interview → Offer board by drag and drop, keep notes, and hide
+  postings you're not interested in.
 - **Dashboard.** Response and interview rates, your pipeline, how well
   jobs match you, and applications per day.
 - **Freshest first.** New postings lead the list (sort by match with one
@@ -100,9 +101,9 @@ drift from the backend.
 
 ## Getting started
 
-**You need:** [Python 3.12](https://www.python.org/downloads/),
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and
-[Node.js 20+](https://nodejs.org/).
+**You need:** [uv](https://docs.astral.sh/uv/getting-started/installation/)
+and [Node.js 20+](https://nodejs.org/). uv installs the pinned Python 3.12
+itself, so you don't need Python on your machine.
 
 ```bash
 git clone https://github.com/Jaywestty/FindJob.git
@@ -138,6 +139,7 @@ uv run onboard.py path/to/cv.pdf --location "Lagos, Nigeria"
 
 uv run run_daily.py        # fetch → score → Telegram digest → purge stale rows
 uv run score.py --rescore  # re-rank everything after editing your profile
+uv run python jobhunt.py --help  # the automated hunt (queue, start, advance, finish)
 ```
 
 `onboard.py` shows what it found and asks before saving. Re-running it keeps
@@ -150,8 +152,8 @@ your previous files as `*.bak`.
 `uv run run_daily.py` fetches, scores only the new rows, sends a Telegram
 digest of the run's best matches and clears out postings no fetch has seen
 for `retention_days` (3 by default), or posted longer ago than
-`max_posted_age_days` when set (off by default). Jobs you've applied to, given a status
-or written notes on are never deleted. Schedule it with
+`max_posted_age_days` when set (off by default). Jobs you've applied to,
+given a status or written notes on are never deleted. Schedule it with
 cron or Windows Task Scheduler.
 
 For the digest, set the bot token and chat id on the web app's
@@ -169,7 +171,7 @@ Without it the daily run works the same; it just skips the message.
 
 The API also powers an agent workflow for the repetitive work between
 "this job looks good" and "my application is out the door". It is plain
-Markdown plus an Agent Skills skill, so it is not tied to one agent; the
+Markdown plus Agent Skills, so it is not tied to one agent; the
 ready-made commands ship for [OpenCode](https://opencode.ai):
 
 - `/apply <job id or search>` walks one application through Plan →
@@ -193,12 +195,6 @@ personal answers from `agent_defaults.yaml`. The CV is tailored only from
 bullets in `base_cv.yaml`, so it cannot invent an employer or a date, and
 each run keeps its artifacts under `applications/run-<id>/` (gitignored).
 
-One-time setup: install the browse browser tool (`browse install`), copy
-`agent_defaults.example.yaml` to `agent_defaults.yaml`, and put your
-master CV in `base_cv.yaml`. See **[docs/JOBHUNT.md](docs/JOBHUNT.md)** for
-the walkthrough and **[docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md)**
-for how the run engine works.
-
 ### First run
 
 1. Clone the repo and install: `uv sync`, then
@@ -216,15 +212,17 @@ for how the run engine works.
 5. Run `browse install` and add its extension to your browser. It drives
    your real browser profile, so your existing logins (Google, Indeed,
    ...) stay signed in.
-6. In an OpenCode session in the repo, run `/jobhunt` or
-   `/apply <job id>`. It queues matching jobs, tailors each CV, fills the
-   forms and submits after a reviewer passes - stopping only for logins,
-   2FA and CAPTCHAs.
+6. In an agent session in the repo (OpenCode, Claude Code, ...), run
+   `/jobhunt` or `/apply <job id>`. It queues matching jobs, tailors each
+   CV, fills the forms and submits after a reviewer passes - stopping only
+   for logins, 2FA and CAPTCHAs.
 
 Personal files (`profile.yaml`, `config.local.yaml`,
 `agent_defaults.yaml`, `base_cv.yaml`, `.env`, `jobs.db`, `applications/`)
 are gitignored and created per machine: a clone contains only the code,
-the examples and the skill.
+the examples and the skill. See **[docs/JOBHUNT.md](docs/JOBHUNT.md)** for
+the walkthrough and **[docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md)**
+for how the run engine works.
 
 ## Tech stack
 
@@ -235,8 +233,10 @@ the examples and the skill.
 | Ingestion | python-jobspy, requests, BeautifulSoup, robots.txt-aware crawler |
 | CV reading | pypdf, python-docx |
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
+| Agent workflow | OpenCode commands + Agent Skills (`SKILL.md`), browse browser tool |
 | API contract | OpenAPI → `openapi-typescript` generated types, `openapi-fetch` client |
 | Testing | `unittest` (network-free), Vitest, Testing Library |
+| CI | GitHub Actions: backend and frontend suites on every pull request |
 
 ## Engineering notes
 
@@ -263,10 +263,11 @@ A few decisions worth calling out:
   retention live in YAML. Shared defaults (`config.yaml`) are committed;
   personal settings (`config.local.yaml`) are generated and deep-merged
   over them.
-- **Fast, deterministic tests.** 250+ Python tests and 30 frontend tests
-  run in seconds with no network access: filters, scoring rules, the
-  API/DB contract and migrations, CV onboarding, fetch progress and the
-  main UI flows.
+- **Fast, deterministic tests.** 269 Python tests and 30 frontend tests
+  run in under a minute with no network access: filters, scoring rules, the
+  API/DB contract and migrations, CV onboarding, fetch progress, the full
+  application pipeline and the main UI flows. Both suites run in GitHub
+  Actions on every pull request.
 
 ## Project structure
 
@@ -276,14 +277,22 @@ ingest.py             Fetch from every source, filter, store
 score.py              Score or re-score jobs against your profile
 run_daily.py          Daily pipeline: ingest → score → digest → purge
 onboard.py            CV → personal profile and settings (CLI)
+jobhunt.py            Automated hunt CLI: queue, start, advance, finish, park
 job_ingest/           Sources, config loading, DB, dedupe, filters, gates, crawler
 job_match/            Embeddings, scoring rules, score storage
 job_profile/          CV reading and analysis, proposal → settings files
+job_agent/            Application agent: orchestrator, steps, CV tailoring,
+                      cover letter, email, form packs
 frontend/             React web app (see frontend/README.md)
 tests/                Network-free Python tests
 config.yaml           Shared defaults (sources, gates, crawler policy, retention)
 profile.example.yaml  Annotated example of a generated profile
-docs/                 API reference, configuration guide, frontend design notes
+.opencode/commands/   /apply and /jobhunt for OpenCode
+.agents/skills/       Agent Skills for every harness; .claude/ mirrors them
+                      for Claude Code
+.github/workflows/    CI: both test suites on every pull request
+docs/                 API, configuration, agent workflow, CV tailoring, job
+                      hunt and frontend docs
 ```
 
 ## Documentation
@@ -291,6 +300,8 @@ docs/                 API reference, configuration guide, frontend design notes
 - **[API reference](docs/API.md)**: every endpoint, parameters, payloads and status codes.
 - **[Configuration](docs/CONFIGURATION.md)**: every setting, the language and remote gates, and how scoring works.
 - **[Job hunt autopilot](docs/JOBHUNT.md)**: the `/jobhunt` agent workflow, its setup and its safety rails.
+- **[Agent workflow](docs/AGENT_WORKFLOW.md)**: the Plan → Execute → Validate run engine behind `/apply` and `/jobhunt`.
+- **[CV tailoring](docs/CV_TAILORING.md)**: how a CV is aligned to a posting and checked for invented facts.
 - **[Frontend design notes](docs/FRONTEND_PLAN.md)**: screens, data rules and decisions behind the web app.
 - **[Contributing](CONTRIBUTING.md)**: development setup, conventions and how to add a job source.
 
