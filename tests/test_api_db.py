@@ -362,3 +362,17 @@ class TestSettingsEndpoint(unittest.TestCase):
                           env_file.read_text(encoding="utf-8"))
             self.assertIn("retention_days: 5",
                           local.read_text(encoding="utf-8"))
+
+
+class TestAddJobFromLink(_DBCase):
+    def test_link_is_stored_once_and_returned(self):
+        body = {"url": "https://example.com/jobs/42", "title": "Data Analyst",
+                "company": "Acme", "description": "Excel and SQL"}
+        first = self.client.post("/api/jobs", json=body)
+        second = self.client.post("/api/jobs", json=body)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["id"], second.json()["id"])
+        self.assertEqual(first.json()["source"], "manual")
+        self.assertEqual(self.client.get("/api/jobs").json()["total"], 1)
+        self.assertEqual(
+            self.client.post("/api/jobs", json={"url": " "}).status_code, 422)

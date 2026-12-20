@@ -70,8 +70,9 @@ only what's left, best match first.
   bar, the source being searched and an estimate of the time left.
 - **Daily automation.** One command fetches, scores and sends a Telegram
   digest of the best new matches.
-- **Agent-driven applications (optional).** `/apply` takes one job through
-  the full application workflow step by step; `/jobhunt` runs the loop
+- **Agent-driven applications (optional).** `/apply` takes one job - by id,
+  search phrase or direct link - through the full application workflow step
+  by step; `/jobhunt` runs the loop
   unattended - queue matching jobs, tailor the CV per posting, fill the
   forms in your browser, review, submit and track - stopping only for what
   the browser forces: logins, 2FA and CAPTCHAs.
@@ -174,8 +175,10 @@ The API also powers an agent workflow for the repetitive work between
 Markdown plus Agent Skills, so it is not tied to one agent; the
 ready-made commands ship for [OpenCode](https://opencode.ai):
 
-- `/apply <job id or search>` walks one application through Plan →
-  Execute → Validate and stops at every human gate.
+- `/apply <job id, search or link>` walks one application through Plan →
+  Execute → Validate and stops at every human gate. A link you found
+  anywhere (a tweet, a message) works even if no source has it: it is
+  stored first, then applied to.
 - `/jobhunt [cap]` is the autopilot: it brings the API and web UI up,
   fetches fresh jobs, queues the best matches and applies in parallel
   batches, with a reviewer subagent checking each application before
@@ -184,7 +187,8 @@ ready-made commands ship for [OpenCode](https://opencode.ai):
 `/apply` never submits on its own - it stops before the final submit and the
 person does it. `/jobhunt` submits each application itself, but only after
 its reviewer subagent passes it, and it still stops for logins, 2FA and
-CAPTCHAs.
+CAPTCHAs. Both commands require the review to come from a separate agent
+spawned at review time - never the agent that prepared the application.
 
 Every agent entry point follows the [Agent Skills](https://agentskills.io)
 open standard: the canonical copies are in `.agents/skills/` (read by
@@ -218,7 +222,7 @@ each run keeps its artifacts under `applications/run-<id>/` (gitignored).
    your real browser profile, so your existing logins (Google, Indeed,
    ...) stay signed in.
 6. In an agent session in the repo (OpenCode, Claude Code, ...), run
-   `/jobhunt` or `/apply <job id>`. It queues matching jobs, tailors each
+   `/jobhunt` or `/apply <job id, search or link>`. It queues matching jobs, tailors each
    CV, fills the forms and submits after a reviewer passes - stopping only
    for logins, 2FA and CAPTCHAs.
 

@@ -238,6 +238,15 @@ class JobUpdate(BaseModel):
     not_interested: bool | None = None
 
 
+class JobCreate(BaseModel):
+    """A job added directly from a link (used by /apply)."""
+    url: str
+    title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    description: str | None = None
+
+
 # --- Response models: they shape /openapi.json, which the web app's typed
 # --- client is generated from (npm --prefix frontend run gen:api).
 
@@ -605,6 +614,30 @@ def update_job(job_id: int, update: JobUpdate) -> dict:
                            (job_id,)).fetchone()[0]
     row["description"] = desc
     return row_to_job(row, with_description=True)
+
+
+@router.post("/jobs", response_model=JobDetailOut)
+def create_job(job: JobCreate) -> dict:
+    """Store one job from a direct link, so /apply can work on a posting no
+    source has fetched. Idempotent on the URL: an existing job is returned."""
+    from job_ingest.db import save_jobs
+    from job_ingest.models import Job
+    _ensure_api_cols()
+    url = job.url.strip()
+    if not url:
+        raise HTTPException(status_code=422, detail="url is required")
+    select = (f"SELECT {', '.join(LIST_COLS)}, description "
+              "FROM jobs WHERE url = ?")
+    with _db() as con:
+        row = con.execute(select, (url,)).fetchone()
+    if row is None:
+        save_jobs([Job(url=url, title=job.title or "", company=job.company or "",
+                       location=job.location or "",
+                       description=job.description or "", source="manual")],
+                  db_path())
+        with _db() as con:
+            row = con.execute(select, (url,)).fetchone()
+    return row_to_job(row, with_description=True)  # type: ignore[arg-type]
 
 
 @router.get("/filter-options", response_model=FilterOptionsOut)
