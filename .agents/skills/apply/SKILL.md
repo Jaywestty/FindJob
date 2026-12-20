@@ -16,7 +16,7 @@ Read `docs/AGENT_WORKFLOW.md` and `docs/CV_TAILORING.md` before starting. Work i
 4. Find the job:
    - A job id: use it directly.
    - A search phrase: `GET /api/jobs?q=<phrase>` and pick one with the person.
-   - A direct job link (http/https): open it with the browse tools, read the title, company, location and description, then `POST /api/jobs` with `{"url": ..., "title": ..., "company": ..., "location": ..., "description": ...}`. It is idempotent on the URL, so a link already stored returns the same job. Use the returned id.
+   - A direct job link (http/https): open it with the browse tools, read the title, company, location and description, then `POST /api/jobs` with `{"url": ..., "title": ..., "company": ..., "location": ..., "description": ...}`. If the link points elsewhere (a tweet, a post, a redirect), follow it to the actual posting first and store that URL. It is idempotent on the URL, so a link already stored returns the same job. Use the returned id.
 5. `GET /api/jobs/{id}` to read the posting, then `POST /api/applications` with `{"job_id": id}`. Keep the returned run id.
 6. State the plan back: route, step list, and which handoffs will need the person.
 
