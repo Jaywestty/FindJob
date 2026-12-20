@@ -32,6 +32,7 @@ API.
 | `GET` | `/settings` | Telegram token state (masked) and retention days |
 | `PUT` | `/settings` | Update the Telegram credentials and/or retention days |
 | `POST` | `/applications` | Plan an application-agent run for a job |
+| `POST` | `/jobs` | Store one job from a direct link (idempotent on the URL), for `/apply` |
 | `GET` | `/applications` | List runs, newest first |
 | `GET` | `/applications/{id}` | One run with its steps and event log |
 | `POST` | `/applications/{id}/advance` | Execute and validate the next step; resume a handoff with a decision |
