@@ -199,6 +199,22 @@ native commands still gets them as skills (`$jobhunt` in Codex,
 `/jobhunt` in most others). `browse install` sets the browser tool up for
 whichever harness you use.
 
+### Install the skills from GitHub
+
+The entry points are standard Agent Skills, so they install straight
+from this repository with the [Skills CLI](https://skills.sh):
+
+```bash
+npx skills add Jaywestty/FindJob              # apply, cv-builder and jobhunt
+npx skills add Jaywestty/FindJob --skill jobhunt
+npx skills add Jaywestty/FindJob -g           # user-level: available in every folder
+```
+
+The workflow skills bootstrap themselves: on first use they find or
+clone a JobTool checkout (`~/.jobtool/FindJob` by default), install the
+dependencies and continue from there, so `/jobhunt` can be started from
+any folder. `cv-builder` is self-contained and works anywhere.
+
 The agent drives the browser through the browse tool and reads your
 personal answers from `agent_defaults.yaml`. The CV is tailored only from
 bullets in `base_cv.yaml`, so it cannot invent an employer or a date, and
