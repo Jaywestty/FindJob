@@ -10,7 +10,8 @@ same runs and artifacts, no human gates (except the ones the browser forces).
 
 ## Trigger
 
-In a new OpenCode session in the repo:
+In an OpenCode session - inside the repo, or anywhere once the skill is
+installed:
 
 ```
 /jobhunt
@@ -40,6 +41,9 @@ needs a little wiring:
 - **An agent** - OpenCode picks the commands up from `.opencode/commands/`;
   other harnesses get the same two commands as skills from
   `.agents/skills/` (mirrored in `.claude/skills/` for Claude Code).
+- **The skills installed (optional)** - `npx skills add Jaywestty/FindJob`
+  installs `/apply`, `/jobhunt` and `cv-builder` into any harness; the
+  workflow skills find or clone a checkout themselves.
 - **The browse browser tool** - install it and connect the browser extension
   with `browse install` (Chrome-family browsers use the extension). Without it
   the commands cannot open or fill pages.
