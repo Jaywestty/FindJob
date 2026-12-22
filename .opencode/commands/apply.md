@@ -6,6 +6,15 @@ Run the JobTool application workflow for: $ARGUMENTS (a job id, a search phrase 
 
 Read `docs/AGENT_WORKFLOW.md` and `docs/CV_TAILORING.md` before starting. Work in Plan → Execute → Validate order and never skip a human gate.
 
+## 0. Locate the JobTool checkout
+
+This skill can be invoked from any folder, but the workflow always runs in a JobTool checkout:
+
+1. Find the checkout: use the current folder if it contains `jobhunt.py` and `api.py`; otherwise use `~/.jobtool/FindJob` (`%USERPROFILE%\.jobtool\FindJob` on Windows) if it exists; otherwise clone it: `git clone https://github.com/Jaywestty/FindJob.git ~/.jobtool/FindJob` (create the parent folder first). If the person gave another path or repository link, use that instead.
+2. Run every command below from that folder - pass it as the shell's working directory, or `cd` into it once at the start. Never create project files in the folder the session was started from. All paths below are relative to it.
+3. Dependencies, once per checkout: `uv sync`, and `npm --prefix frontend ci` (the commands rebuild the web UI themselves). If `uv` or Node.js 20+ is missing, stop and give the person the official install link - do not install toolchains without asking.
+4. Personal files (`profile.yaml`, `config.local.yaml`, `agent_defaults.yaml`, `base_cv.yaml`, `.env`, `jobs.db`, `applications/`) live in that checkout and are gitignored, so `git pull` upgrades the code without touching them.
+
 ## 1. Plan
 
 1. If the API is not reachable on http://127.0.0.1:8000, start it in the background: `uv run uvicorn api:app --host 127.0.0.1 --port 8000`. Starting it is your job, never the person's - they just send the job or the link.
