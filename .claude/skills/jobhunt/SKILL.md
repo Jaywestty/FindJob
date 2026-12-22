@@ -8,6 +8,15 @@ Start the fully automated hunt. Optional cap for this run: $ARGUMENTS
 
 Read `docs/JOBHUNT.md` and `docs/AGENT_WORKFLOW.md` before acting, and `agent_defaults.yaml` once it exists (the first-run section below creates it if it is missing).
 
+## 0. Locate the JobTool checkout
+
+This skill can be invoked from any folder, but the workflow always runs in a JobTool checkout:
+
+1. Find the checkout: use the current folder if it contains `jobhunt.py` and `api.py`; otherwise use `~/.jobtool/FindJob` (`%USERPROFILE%\.jobtool\FindJob` on Windows) if it exists; otherwise clone it: `git clone https://github.com/Jaywestty/FindJob.git ~/.jobtool/FindJob` (create the parent folder first). If the person gave another path or repository link, use that instead.
+2. Run every command below from that folder - pass it as the shell's working directory, or `cd` into it once at the start. Never create project files in the folder the session was started from. All paths below are relative to it.
+3. Dependencies, once per checkout: `uv sync`, and `npm --prefix frontend ci` (the commands rebuild the web UI themselves). If `uv` or Node.js 20+ is missing, stop and give the person the official install link - do not install toolchains without asking.
+4. Personal files (`profile.yaml`, `config.local.yaml`, `agent_defaults.yaml`, `base_cv.yaml`, `.env`, `jobs.db`, `applications/`) live in that checkout and are gitignored, so `git pull` upgrades the code without touching them.
+
 ## 1. Bring everything up
 
 1. Check the API: `GET http://127.0.0.1:8000/api/health`. If it fails, start `uv run uvicorn api:app --host 127.0.0.1 --port 8000` in the background and wait until health answers.
@@ -35,7 +44,7 @@ Use `hunt.parallel` from `agent_defaults.yaml` (default 3). For each batch, spaw
 
 ### Subagent prompt (fill <id>, <run> after start, and the absolute repo path)
 
-You are the application agent for job <id> in the JobTool repo (the repository root is your working directory; on Windows use PowerShell).
+You are the application agent for job <id> in the JobTool repo at <absolute repo path> (run every command from that folder; on Windows use PowerShell).
 
 Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, and load the `cv-builder` skill with the skill tool - use its guidance for the CV.
 
@@ -63,7 +72,7 @@ Read `agent_defaults.yaml`, `docs/JOBHUNT.md` and `docs/CV_TAILORING.md` first, 
 - If the page shows a Cloudflare / "Verify you are human" box: click the checkbox once with a normal click and wait a few seconds for the page to clear. If it stays, call the browse handoff for this tab with the message "Click Verify in the page, then Continue" and wait for the outcome. When it returns `continued`, re-read the page and carry on - do not park the run. Park with `needs-you` only if the handoff times out or the wall comes back.
 
 **3. Review before submitting**
-- The review is always done by a separate agent, spawned when it is time to review - never review your own work: spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo (your working directory). Read the CV files in applications/run-<run>/ (named after the applicant), ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned, targeted to this posting and honest (no invented facts), the cover letter is specific to this company and role, the ATS report has no errors, the uploaded file is this run's CV docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled, and nothing (typo, placeholder, wrong name or file) would make a recruiter reject it on sight. Reply PASS only if this is a quality application likely to get a reply; otherwise FAIL with reasons."
+- The review is always done by a separate agent, spawned when it is time to review - never review your own work: spawn a `general` reviewer subagent with this prompt: "Review a prepared application in the JobTool repo at <absolute repo path>. Read the CV files in applications/run-<run>/ (named after the applicant), ats_report.json, application_pack.md and jd.md, and this summary of the filled form: <fields and values>. Check: the CV is aligned, targeted to this posting and honest (no invented facts), the cover letter is specific to this company and role, the ATS report has no errors, the uploaded file is this run's CV docx, eligibility/visa/age/salary answers follow agent_defaults.yaml, no required field is empty, no honeypot is filled, and nothing (typo, placeholder, wrong name or file) would make a recruiter reject it on sight. Reply PASS only if this is a quality application likely to get a reply; otherwise FAIL with reasons."
 - If the reviewer says FAIL, fix it or park the job with `needs-you`. Only continue on PASS - no submission without the separate reviewer's PASS.
 
 **4. Submit and record**
