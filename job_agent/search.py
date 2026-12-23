@@ -42,6 +42,12 @@ def phrase(term: str) -> str:
     return f'"{cleaned}"' if " " in cleaned else cleaned
 
 
+def _group(terms: list[str]) -> str:
+    """OR-ed terms; a single term needs no parentheses."""
+    rendered = [phrase(t) for t in terms]
+    return rendered[0] if len(rendered) == 1 else "(" + " OR ".join(rendered) + ")"
+
+
 def boolean_query(roles: list[str], must_have: list[str] | None = None,
                   exclude: list[str] | None = None,
                   platform: str = "linkedin") -> str:
@@ -57,12 +63,12 @@ def boolean_query(roles: list[str], must_have: list[str] | None = None,
     exclude = [e for e in (exclude or []) if str(e).strip()]
     parts: list[str] = []
     if roles:
-        parts.append("(" + " OR ".join(phrase(r) for r in roles) + ")")
+        parts.append(_group(roles))
     if must_have:
-        parts.append("(" + " OR ".join(phrase(m) for m in must_have) + ")")
+        parts.append(_group(must_have))
     if exclude:
         if platform == "linkedin":
-            parts.append("NOT (" + " OR ".join(phrase(e) for e in exclude) + ")")
+            parts.append("NOT " + _group(exclude))
         else:
             parts.extend("-" + phrase(e) for e in exclude)
     return " ".join(parts)
