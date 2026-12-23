@@ -36,6 +36,15 @@ the web app or `uv run score.py --rescore`.
 | `max_posted_age_days` | Also delete untracked postings posted longer ago than this many days, even while a source still lists them (default: off). Same protections as `retention_days` |
 | `db_path` | SQLite file (default `jobs.db`) |
 
+Regional board sections (`jobberman`, `myjobmag`, `hotnigerianjobs`)
+carry that board's sitemap URL, its category or slug-keyword filter and
+its own `max_jobs`. Onboarding writes the options that fit your role
+families into `config.local.yaml`, so engineering profiles crawl
+engineering categories while tech profiles keep the shared defaults.
+Crawled detail fetches share the `crawler` cap, so keep the per-board
+`max_jobs` budgets inside it (Nigeria's three boards total 150 by
+default).
+
 ## Matching (`profile.yaml`)
 
 See [`profile.example.yaml`](../profile.example.yaml) for an annotated

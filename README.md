@@ -46,8 +46,9 @@ only what's left, best match first.
   locations; company career boards on Greenhouse, Lever and Ashby;
   remote-job APIs (RemoteOK, Remotive, Himalayas, Jobicy, We Work Remotely,
   Working Nomads, Arbeitnow, Python.org, Hacker News "Who is hiring");
-  country boards (Jobberman and MyJobMag for Nigeria, NordicTechJobs and
-  EnglishJobs for Sweden), offered during onboarding for where you live.
+  country boards (Jobberman, MyJobMag and HotNigerianJobs for Nigeria,
+  NordicTechJobs and EnglishJobs for Sweden), offered during onboarding for
+  where you live.
 - **Filters before anything is stored.** Postings are deduplicated and must
   pass a role filter, a seniority filter matched to your experience, a
   language gate (drops jobs requiring languages you don't speak) and a

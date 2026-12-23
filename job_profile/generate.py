@@ -117,8 +117,19 @@ def _area(country: str) -> str | None:
 # Proposal
 # --------------------------------------------------------------------------
 
-def seniority_for_years(years: float | None) -> dict:
-    """Which titles to drop and the experience cap, by years of experience."""
+# "architect" is a software seniority title only in tech families; in these
+# fields it is a real role title (Project Architect, Site Architect...).
+_ARCHITECT_ROLE_FAMILIES = {"civil_structural", "construction_pm",
+                            "quantity_surveying"}
+
+
+def seniority_for_years(years: float | None,
+                        families: list[str] | None = None) -> dict:
+    """Which titles to drop and the experience cap, by years of experience.
+
+    ``families`` lets construction/engineering profiles keep "architect"
+    as a valid title instead of dropping it as a seniority marker.
+    """
     y = 2.0 if years is None else float(years)
     if y < 1:
         exclude = ["senior", "staff", "principal", "lead", "director",
@@ -139,6 +150,8 @@ def seniority_for_years(years: float | None) -> dict:
         exclude = ["director", "vp", "chief"]
         include = []
         interns = True
+    if families and any(f in _ARCHITECT_ROLE_FAMILIES for f in families):
+        exclude = [k for k in exclude if k != "architect"]
     cap = max(2, int(round(y)) + 3)
     return {"exclude_keywords": exclude, "include_keywords": include,
             "exclude_interns": interns, "max_years_experience": cap}
@@ -153,6 +166,28 @@ def regional_source_choices(home_location: str,
     return [{"id": s, "country": c, "enabled": True}
             for c, sources in REGIONAL_SOURCES.items() if c in countries
             for s in sources]
+
+
+def regional_board_options(families: list[str]) -> dict[str, dict]:
+    """Board crawler options for the chosen role families.
+
+    Merges each family's ``boards`` block (Jobberman categories,
+    MyJobMag/HotNigerianJobs slug keywords...), deduplicating values so
+    several families combine into one config.local.yaml override per
+    source. Empty when no chosen family defines board options, leaving the
+    shared defaults in config.yaml in charge.
+    """
+    merged: dict[str, dict[str, list[str]]] = {}
+    for fam in families:
+        boards = ROLE_FAMILIES.get(fam, {}).get("boards") or {}
+        for source, options in boards.items():
+            target = merged.setdefault(source, {})
+            for key, values in options.items():
+                bucket = target.setdefault(key, [])
+                for value in values or []:
+                    if value not in bucket:
+                        bucket.append(value)
+    return merged
 
 
 def propose(analysis: CVAnalysis, home_location: str | None = None,
@@ -246,8 +281,8 @@ def build_files(p: dict) -> tuple[dict, dict]:
     countries = [home_country] + [split_location(t)[1] for t in targets]
     countries = [c for i, c in enumerate(countries) if c and c not in countries[:i]]
     years = p.get("years_experience")
-    sen = seniority_for_years(years)
     families = list(p.get("role_families") or [])
+    sen = seniority_for_years(years, families)
 
     locations = [location_entry(home)] + [location_entry(t) for t in targets]
     if p.get("open_to_remote", True):
@@ -285,6 +320,7 @@ def build_files(p: dict) -> tuple[dict, dict]:
                                               if l not in spoken]},
         "extra_sources": regional,
     }
+    local_cfg.update(regional_board_options(families))
 
     profile = {
         "profile_text": p["profile_text"].strip() + "\n",

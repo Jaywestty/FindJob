@@ -69,7 +69,7 @@ extra_sources:
   weworkremotely: {enabled: true}
   # Country-specific boards: off by default; onboard.py turns on the ones
   # for countries you search in (Sweden: nordictechjobs/englishjobs,
-  # Nigeria: jobberman/myjobmag).
+  # Nigeria: jobberman/myjobmag/hotnigerianjobs).
   nordictechjobs: {enabled: false}
   englishjobs: {enabled: false}
   arbeitnow: {enabled: true, max_pages: 5}
@@ -79,6 +79,7 @@ extra_sources:
   ashby: {enabled: true}
   jobberman: {enabled: false}
   myjobmag: {enabled: false}
+  hotnigerianjobs: {enabled: false}
 # NOTE: Workable (200 with an empty jobs list for every test slug) and
 # Recruitee (404 on every test slug) were probed and skipped: no module.
 # See the final run report.
@@ -90,8 +91,9 @@ crawler:
   default_delay_seconds: 1.5
   user_agent: "JobToolBot/1.0 (+personal research project; polite crawler; respects robots.txt)"
 # Swedish boards (region_tag stored on kept jobs).
-# max_jobs budgets fit the shared 150/run detail-fetch cap:
-# 60 (nordic) + 45 (jobberman) + 45 (myjobmag) = 150.
+# max_jobs budgets are sized so one country's boards fit inside the shared
+# 150/run detail-fetch cap: Nigeria 45 (jobberman) + 45 (myjobmag) +
+# 60 (hotnigerianjobs) = 150.
 nordictechjobs:
   countries: [sweden]
   sitemap_url: "https://nordictechjobs.com/sitemap.xml"
@@ -115,6 +117,14 @@ myjobmag:
     frontend, fullstack, full-stack, mobile, android, ios, devops, qa,
     ai, ml, analyst, scientist, tester]
   max_jobs: 45
+  region_tag: nigeria
+hotnigerianjobs:
+  sitemap_url: "https://www.hotnigerianjobs.com/sitemap.xml"
+  slug_keywords: [engineer, developer, software, data, python, backend,
+    frontend, fullstack, full-stack, mobile, android, ios, devops, qa,
+    ai, ml, analyst, scientist, tester]
+  days: 30
+  max_jobs: 60
   region_tag: nigeria
 # Language gate (job_ingest/language.py): applied to every source before
 # insert. Patterns are requirement phrasings, NOT "X is a plus" mentions

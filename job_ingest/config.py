@@ -65,8 +65,9 @@ class Config:
     extra_source_opts: dict[str, dict] = field(default_factory=dict)
     # Raw per-section mappings for crawler-driven sources and gates
     # (crawler, nordictechjobs, englishjobs, jobberman, myjobmag,
-    # language_gate, remote_scope). Logic reads lists/thresholds from here;
-    # nothing operative is hardcoded in the sources.
+    # hotnigerianjobs, language_gate, remote_scope). Logic reads
+    # lists/thresholds from here; nothing operative is hardcoded in the
+    # sources.
     sections: dict[str, dict] = field(default_factory=dict)
 
     def section(self, name: str) -> dict:
@@ -293,6 +294,7 @@ def load_config(path: str | Path, use_local: bool = True) -> Config:
         extra_source_opts=_parse_extra_source_opts(data.get("extra_sources", {})),
         sections=_parse_sections(data, ["crawler", "nordictechjobs",
                                         "englishjobs", "jobberman",
-                                        "myjobmag", "language_gate",
+                                        "myjobmag", "hotnigerianjobs",
+                                        "language_gate",
                                         "remote_scope", "jobsearch"]),
     )

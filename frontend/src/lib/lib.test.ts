@@ -56,6 +56,11 @@ describe('format', () => {
     expect(seniorityForYears(5).exclude).not.toContain('senior')
     expect(seniorityForYears(10).exclude).toEqual(['director', 'vp', 'chief'])
     expect(seniorityForYears(null).maxYears).toBe(5) // 2 years assumed
+    // "architect" is a real role title for engineering profiles.
+    expect(seniorityForYears(2).exclude).toContain('architect')
+    expect(seniorityForYears(2, ['civil_structural']).exclude).not.toContain('architect')
+    expect(seniorityForYears(2, ['construction_pm']).exclude).not.toContain('architect')
+    expect(seniorityForYears(2, ['backend']).exclude).toContain('architect')
   })
 })
 
