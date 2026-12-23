@@ -17,7 +17,8 @@ import ingest
 
 EXTRA_SOURCES = ["remoteok", "remotive", "himalayas", "jobicy", "weworkremotely",
                  "nordictechjobs", "englishjobs", "arbeitnow", "workingnomads",
-                 "pythonorg", "hackernews", "jobberman", "myjobmag"]
+                 "pythonorg", "hackernews", "jobberman", "myjobmag",
+                 "hotnigerianjobs"]
 
 
 class TestIngestProgress(unittest.TestCase):
