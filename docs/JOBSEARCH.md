@@ -61,10 +61,17 @@ uv run python jobsearch.py store --url https://... --title "Backend Engineer" \
 
 | Platform | URL |
 | --- | --- |
-| `linkedin` | `linkedin.com/jobs/search` with `f_TPR=r86400` (past 24 hours), sorted by date |
+| `linkedin` | `linkedin.com/jobs/search` with `f_TPR=r86400` (past 24 hours), sorted by date - **one search per location**: your home location first, then `jobsearch.locations` |
 | `x` | `x.com/search` on the Latest tab with `since:` yesterday |
 | `google` | `google.com/search` with `tbs=qdr:d` (past day) - off by default |
 | `x_home` | `x.com/home`, the signed-in home timeline (optional sweep) |
+
+LinkedIn geocodes the location text server-side, so the exact string
+matters: `European Union` and `Africa` resolve as regions, `APAC` resolves
+as-is, and `Asia Pacific` is narrowed to South Asia. Pick the strings that
+match the market you want and check what LinkedIn shows above the results.
+The agent works through the plan **one entry at a time, in order**, so a
+run completes each region before opening the next.
 
 `store` is the guard rail: a posting outside the 24-hour window, or one
 with no readable posting date, is **rejected** rather than stored (use
@@ -92,6 +99,8 @@ In `config.yaml` (override in `config.local.yaml`; it is deep-merged):
 jobsearch:
   platforms: [linkedin, x]   # google is CAPTCHA-prone; add it if you want it
   x_home: false             # also sweep the signed-in home timeline
+  locations: []             # extra LinkedIn regions after your home one,
+                            # e.g. [European Union, Africa, APAC]
   window_hours: 24          # only postings this fresh are stored
   max_found: 30             # postings stored per search
   remote: false             # add LinkedIn's remote filter to the URL
