@@ -162,13 +162,14 @@ class TestBuildFiles(unittest.TestCase):
         _, ng = self._files("Lagos, Nigeria")
         _, de = self._files("Berlin, Germany")
         self.assertTrue(ng["extra_sources"]["jobberman"]["enabled"])
+        self.assertTrue(ng["extra_sources"]["hotnigerianjobs"]["enabled"])
         self.assertFalse(de["extra_sources"]["jobberman"]["enabled"])
         self.assertFalse(ng["extra_sources"]["nordictechjobs"]["enabled"])
 
     def test_regional_sources_are_chosen_during_onboarding(self):
         p = propose(analyze_cv(SAMPLE_CV, today=TODAY), "Lagos, Nigeria", [])
         self.assertEqual([r["id"] for r in p["regional_sources"]],
-                         ["jobberman", "myjobmag"])
+                         ["jobberman", "myjobmag", "hotnigerianjobs"])
         p["regional_sources"][0]["enabled"] = False
         _, cfg = build_files(p)
         self.assertFalse(cfg["extra_sources"]["jobberman"]["enabled"])
