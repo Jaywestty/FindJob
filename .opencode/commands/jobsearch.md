@@ -23,13 +23,13 @@ This skill can be invoked from any folder, but the workflow always runs in a Job
 
 ## 2. Discover (boolean search in the browser)
 
-1. `uv run python jobsearch.py plan --json` - it prints one entry per platform: the boolean `query`, the `url` and the `window_hours`.
-2. Open each `url` with the browse tools in the person's real browser (their logins), keep one tab per platform:
-   - **linkedin**: the URL already filters "Past 24 hours" and sorts by date. Read the result cards; for each posting that fits, open it and capture title, company, location, the posted label, the URL and a short description.
+1. `uv run python jobsearch.py plan --json` - it prints one entry per search: the boolean `query`, the `url`, the `location` (LinkedIn) and the `window_hours`.
+2. Work through the entries **one at a time, in order** - finish one search (read, verify, collect) before opening the next - and open each `url` with the browse tools in the person's real browser (their logins):
+   - **linkedin**: one entry per location - your home location first, then `jobsearch.locations` (e.g. European Union, Africa, APAC). Each URL already filters "Past 24 hours" and sorts by date. Read the result cards; for each posting that fits, open it and capture title, company, location, the posted label, the URL and a short description.
    - **x**: Latest results since yesterday. Scan for hiring posts; prefer the linked posting URL, and when there is none store the tweet itself with the tweet text as description (it lands on the portal/email route).
    - **x_home** (when planned): scroll the signed-in home timeline and treat hiring posts the same way.
    - **google** (when enabled): only follow results that are actual postings, and store the final posting URL, never a redirect.
-3. Keep only postings whose label is minutes/hours ago (a "1 day ago" right at the boundary is fine). Skip reposts, staffing-agency spam, cards with no readable description, and anything older than the window.
+3. Keep only postings whose label is minutes/hours ago (a "1 day ago" right at the boundary is fine). Skip reposts, staffing-agency spam, cards with no readable description, and anything older than the window. The same posting found in several regions is stored once - dedupe on the URL before writing `found.json`.
 4. Cap at `jobsearch.max_found` from config (default 30). Write `applications/found.json` (gitignored):
    `[{"platform": "linkedin", "url": "...", "title": "...", "company": "...", "location": "...", "posted_date": "2026-12-23", "description": "..."}]`
    (`posted_date` is the ISO date when the card shows one, otherwise the label verbatim - `store` understands both.)
