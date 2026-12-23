@@ -77,13 +77,18 @@ description (an address plus "send/email"), otherwise it is a portal.
 | Route | How applications happen | Pipeline |
 | --- | --- | --- |
 | `ats` | Greenhouse, Lever, Ashby, Workable, ... | CV pipeline, form pack, login gate (only if needed), submission handoff, tracking |
-| `email` | "Send your CV to ..." | CV pipeline, drafted `.eml` (CV + letter attached), send handoff, tracking |
+| `email` | "Send your CV to ..." | CV pipeline, drafted `.eml` (CV + letter attached) opened in your mail app, send handoff, tracking |
 | `portal` | LinkedIn, Indeed, company site, Workday | CV pipeline, form pack, login gate, submission handoff, tracking |
 
 The email route plans `... -> draft_email -> await_email_sent ->
-record_application`: the agent writes `email.eml`, you open it in your mail
-client and send it, and only after you confirm does `record_application`
-set `applied` and append a note pointing at the run.
+record_application`. `draft_email` reads the posting's own requests
+(recipient, subject line, which documents) into `email_brief.md`, lets
+`email_draft.yaml` override them after validation, and writes `email.eml`
+with the CV and letter attached. At the handoff the agent runs
+`jobhunt.py compose <run>`, which opens that draft in your mail app (Outlook
+or whatever your system uses) - you check it, press Send yourself, and only
+after you confirm does `record_application` set `applied` and append a note
+pointing at the run. The tool never sends mail.
 
 The form routes plan `... -> prepare_form_pack -> await_login ->
 await_form_submission -> record_application`. `prepare_form_pack` writes
@@ -115,7 +120,8 @@ Three tables in the same SQLite database, created on demand by
 Per-run artifacts live in `applications/run-<id>/` next to the database
 (gitignored): the JD snapshot, requirements, tailoring brief, tailored CV
 (md/txt/docx), ATS report and cover letter from Phase 2; the ready-to-send
-`email.eml` and its `email.md` review copy from Phase 3; `form_fields.json`
+`email.eml` with its `email.md` review copy and `email_brief.md` from
+Phase 3; `form_fields.json`
 and `application_pack.md` from Phase 4; screenshots in later phases. See
 [CV_TAILORING.md](CV_TAILORING.md).
 

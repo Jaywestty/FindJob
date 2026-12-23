@@ -344,16 +344,18 @@ class AwaitCVReview:
 class DraftEmail:
     """Write the ready-to-send email (.eml) with the CV and letter attached.
 
-    email_draft.yaml may replace subject/body, after validation.
+    The posting's own requests (recipient, subject line, which documents) are
+    extracted first; email_draft.yaml may replace them, after validation.
     """
 
     name = "draft_email"
 
     def execute(self, ctx: StepContext) -> StepResult:
         from .apply.email import (EmailDraftError, build_body, build_subject,
-                                  load_draft, summary_markdown,
-                                  validate_email_draft, write_eml)
-        from .cv.base import CVFormatError, load_base_cv
+                                  extract_email_instructions, load_draft,
+                                  summary_markdown, validate_email_draft,
+                                  write_email_brief, write_eml)
+        from .cv.base import CVFormatError, load_base_cv, numbers_in
         from .cv.requirements import Requirements
         from .cv.tailor import TailoredCV
 
@@ -369,48 +371,87 @@ class DraftEmail:
                 detail="requirements.json/tailored_cv.json missing; run the earlier steps first")
         reqs = Requirements.from_dict(_read_json(reqs_path))
         cv = TailoredCV.from_dict(_read_json(tailored_path))
-        recipient = reqs.emails[0] if reqs.emails else ""
+
+        description = str(ctx.job.get("description") or "")
+        instructions = extract_email_instructions(description, reqs.emails)
+        recipient = instructions.to or (reqs.emails[0] if reqs.emails else "")
         if not recipient:
             return StepResult(
                 status="failed",
                 detail="The posting has no application email address")
+        cc = instructions.cc
+        available = {"cv": ctx.data.get("cv_docx"),
+                     "cover_letter": ctx.data.get("cover_docx")}
+        kinds = [kind for kind in instructions.attachments()
+                 if available.get(kind)
+                 and Path(str(available[kind])).is_file()]
 
-        subject = build_subject(base, reqs)
-        body = build_body(base, reqs, cv)
-        draft_path = Path(ctx.artifacts_dir) / "email_draft.yaml"
+        artifacts = Path(ctx.artifacts_dir)
+        draft_path = artifacts / "email_draft.yaml"
+        draft = {}
         if draft_path.is_file():
             try:
                 draft = load_draft(draft_path) or {}
             except EmailDraftError as exc:
                 return StepResult(status="failed", detail=str(exc))
-            subject = str(draft.get("subject") or subject)
-            body = str(draft.get("body") or body)
-            problems = validate_email_draft(subject, body, base, reqs)
+            recipient = str(draft.get("to") or recipient).strip()
+            cc = str(draft.get("cc") or cc).strip()
+            if draft.get("attach") is not None:
+                raw = draft["attach"]
+                kinds = [str(x).strip() for x in
+                         (raw if isinstance(raw, list) else [raw])]
+
+        body = str(draft.get("body") or build_body(base, reqs, cv, kinds))
+        subject = build_subject(base, reqs)
+        if draft.get("subject"):
+            subject = str(draft["subject"])
+        elif instructions.subject:
+            # The posting's wording is used only when it is a safe subject.
+            problems = validate_email_draft(
+                instructions.subject, body, base, reqs,
+                subject_numbers=numbers_in(description))
+            if not problems:
+                subject = instructions.subject
+        if draft_path.is_file():
+            problems = validate_email_draft(
+                subject, body, base, reqs, to=recipient, cc=cc,
+                attach=kinds, available=available)
             if problems:
                 return StepResult(
                     status="failed",
                     detail="email_draft.yaml rejected: "
                            + "; ".join(problems[:5]))
 
-        attachments = [p for p in (ctx.data.get("cv_docx"),
-                                   ctx.data.get("cover_docx"))
-                       if p and Path(str(p)).is_file()]
+        brief = write_email_brief(
+            base, reqs, instructions,
+            {"CV (docx)": available.get("cv") or "",
+             "Cover letter (docx)": available.get("cover_letter") or "",
+             "CV (text)": ctx.data.get("cv_txt") or "",
+             "Cover letter (text)": ctx.data.get("cover_txt") or ""},
+            artifacts / "email_brief.md")
+
+        attachments = [str(available[kind]) for kind in kinds
+                       if available.get(kind)
+                       and Path(str(available[kind])).is_file()]
         eml = write_eml(recipient, subject, body, attachments,
-                        Path(ctx.artifacts_dir) / "email.eml",
-                        sender=base.contact.email)
-        review = Path(ctx.artifacts_dir) / "email.md"
+                        artifacts / "email.eml",
+                        sender=base.contact.email, cc=cc)
+        review = artifacts / "email.md"
         review.write_text(
-            summary_markdown(recipient, subject, body, attachments, str(eml)),
+            summary_markdown(recipient, subject, body, attachments, str(eml),
+                             cc=cc),
             encoding="utf-8")
-        ctx.data.update({"email_to": recipient, "email_subject": subject,
-                         "email_eml": str(eml), "email_md": str(review),
+        ctx.data.update({"email_to": recipient, "email_cc": cc,
+                         "email_subject": subject, "email_eml": str(eml),
+                         "email_md": str(review), "email_brief": str(brief),
                          "email_attachments": [Path(a).name
                                                for a in attachments],
                          "application_channel": "email"})
         return StepResult(
             status="done",
-            detail=f"drafted email to {recipient} with "
-                   f"{len(attachments)} attachment(s)")
+            detail=f"drafted email to {recipient}"
+                   + (f" (cc {cc})" if cc else "")
+                   + f" with {len(attachments)} attachment(s)")
 
     def validate(self, ctx: StepContext, result: StepResult) -> Validation:
         from .apply.email import read_eml
@@ -440,19 +481,24 @@ class DraftEmail:
 
 
 class AwaitEmailSent:
-    """Human gate: you send the drafted mail, then confirm it here."""
+    """Human gate: the mail app is opened with the draft, you press Send."""
 
     name = "await_email_sent"
 
     def execute(self, ctx: StepContext) -> StepResult:
-        eml = ctx.data.get("email_eml") or "email.eml"
+        eml = Path(str(ctx.data.get("email_eml") or "email.eml"))
         return StepResult(
             status="waiting",
             detail="Waiting for you to send the drafted email",
             handoff=Handoff(
                 kind="send_email",
-                message=(f"Open {eml} in your mail app, check it and send it. "
-                         "Approve here once it is sent and the application is recorded."),
+                message=(
+                    f"Run `uv run python jobhunt.py compose {ctx.run_id}` to "
+                    f"open {eml.name} in your mail app with the recipient, "
+                    "subject and attachments already set (or open the file "
+                    "yourself). Check it against email.md, press Send "
+                    "yourself, then approve here and the application is "
+                    "recorded."),
             ),
         )
 
