@@ -38,7 +38,7 @@ This skill can be invoked from any folder, but the workflow always runs in a Job
 5. At a handoff (status `waiting_for_user`, or HTTP 409), follow it:
    - `review_plan` / `review_cv`: show the artifacts and the ATS report, and wait for the person's answer.
    - `login`: open the page in the browser and hand it to the person for login, 2FA or CAPTCHA. Resume only once they say they are signed in.
-   - `send_email`: show `applications/run-<id>/email.md`. The person sends it; then resume.
+   - `send_email`: run `uv run python jobhunt.py compose <run_id>` - it opens the drafted mail (`email.eml`) in the person's mail app with the recipient, cc, subject and attachments already set the way the recruiter asked. Show `applications/run-<id>/email.md` so they can check it, and let the person press Send themselves. Resume only once they confirm.
    - `submit_form`: fill the form in the browser using `application_pack.md`, stop before submitting, let the person review and submit, then resume.
 6. Resume a handoff only with `{"decision": "approved"}` (or `"rejected"` to cancel). Never approve a handoff on the person's behalf.
 
