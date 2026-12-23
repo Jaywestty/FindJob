@@ -97,6 +97,40 @@ class TestPlan(unittest.TestCase):
         self.assertEqual([q.platform for q in plan], ["x", "x_home"])
         self.assertEqual(plan[1].url, "https://x.com/home")
 
+    def test_linkedin_searches_every_location_home_first(self):
+        plan = search.search_plan(
+            ["dev"], location="Lagos, Nigeria",
+            section={"locations": ["European Union", "APAC"]},
+            platforms=["linkedin"])
+        self.assertEqual([q.location for q in plan],
+                         ["Lagos, Nigeria", "European Union", "APAC"])
+        for q in plan:
+            self.assertIn("f_TPR=r86400", q.url)
+        self.assertIn("European+Union", plan[1].url)
+
+    def test_locations_are_deduped_against_home(self):
+        plan = search.search_plan(
+            ["dev"], location="Lagos, Nigeria",
+            section={"locations": ["lagos, nigeria", "Africa"]},
+            platforms=["linkedin"])
+        self.assertEqual([q.location for q in plan],
+                         ["Lagos, Nigeria", "Africa"])
+
+    def test_location_accepts_a_plain_string(self):
+        plan = search.search_plan(["dev"], section={"locations": "APAC"},
+                                  platforms=["linkedin"])
+        self.assertEqual([q.location for q in plan], ["APAC"])
+
+    def test_no_location_means_one_unfiltered_search(self):
+        plan = search.search_plan(["dev"], platforms=["linkedin"])
+        self.assertEqual([q.location for q in plan], [""])
+        self.assertNotIn("location=", plan[0].url)
+
+    def test_x_is_one_search_regardless_of_locations(self):
+        plan = search.search_plan(
+            ["dev"], section={"locations": ["APAC"]}, platforms=["x"])
+        self.assertEqual([q.platform for q in plan], ["x"])
+
     def test_window_is_configurable_and_in_the_dict(self):
         plan = search.search_plan(["dev"], section={"window_hours": 12},
                                   platforms=["linkedin"])

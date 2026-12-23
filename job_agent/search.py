@@ -107,20 +107,42 @@ class SearchQuery:
     query: str
     url: str
     window_hours: int = DEFAULT_WINDOW_HOURS
+    location: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {"platform": self.platform, "query": self.query,
-                "url": self.url, "window_hours": self.window_hours}
+                "url": self.url, "window_hours": self.window_hours,
+                "location": self.location}
+
+
+def search_locations(home: str, extra: object = None) -> list[str]:
+    """Home location first, then the configured extras, deduped.
+
+    An empty result is [""] - one search without a location filter - so
+    LinkedIn always gets at least one entry.
+    """
+    if isinstance(extra, str):
+        extra = [extra]
+    ordered: list[str] = []
+    for raw in [home] + list(extra or []):
+        loc = " ".join(str(raw or "").split())
+        if loc and loc.lower() not in {o.lower() for o in ordered}:
+            ordered.append(loc)
+    return ordered or [""]
 
 
 def search_plan(roles: list[str], location: str = "",
                 section: dict[str, Any] | None = None,
                 platforms: list[str] | None = None,
                 today: date | None = None) -> list[SearchQuery]:
-    """One entry per platform to open, from roles + the jobsearch section.
+    """One entry per search to open, from roles + the jobsearch section.
 
-    ``platforms`` overrides ``jobsearch.platforms`` for one call. With
-    ``x_home: true`` an extra entry sweeps the signed-in home timeline.
+    ``platforms`` overrides ``jobsearch.platforms`` for one call. LinkedIn
+    is searched once per location - your home location first, then
+    ``jobsearch.locations`` (e.g. European Union, APAC) - so one run
+    covers several regions; the agent works through them one at a time.
+    With ``x_home: true`` an extra entry sweeps the signed-in home
+    timeline.
     """
     section = dict(section or {})
     boolean = dict(section.get("boolean") or {})
@@ -129,6 +151,7 @@ def search_plan(roles: list[str], location: str = "",
     since = today - timedelta(days=1)
     wanted = [str(p).strip().lower() for p in
               (platforms or section.get("platforms") or ["linkedin", "x"])]
+    locations = search_locations(location, section.get("locations"))
     out: list[SearchQuery] = []
     for platform in wanted:
         if platform not in PLATFORMS:
@@ -137,14 +160,20 @@ def search_plan(roles: list[str], location: str = "",
         query = boolean_query(roles, boolean.get("must_have") or [],
                               boolean.get("exclude") or [], platform=platform)
         if platform == "linkedin":
-            url = linkedin_url(query, location=location,
-                               remote=bool(section.get("remote")))
+            for loc in locations:
+                out.append(SearchQuery(
+                    platform="linkedin", query=query,
+                    url=linkedin_url(query, location=loc,
+                                     remote=bool(section.get("remote"))),
+                    window_hours=window, location=loc))
         elif platform == "x":
-            url = x_url(query, since=since)
+            out.append(SearchQuery(platform="x", query=query,
+                                   url=x_url(query, since=since),
+                                   window_hours=window))
         else:
-            url = google_url(query)
-        out.append(SearchQuery(platform=platform, query=query, url=url,
-                               window_hours=window))
+            out.append(SearchQuery(platform="google", query=query,
+                                   url=google_url(query),
+                                   window_hours=window))
     if bool(section.get("x_home")) and "x" in wanted:
         out.append(SearchQuery(platform="x_home", query="home timeline",
                                url="https://x.com/home", window_hours=window))

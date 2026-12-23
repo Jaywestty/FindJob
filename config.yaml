@@ -170,6 +170,8 @@ telegram_top_n: 10
 jobsearch:
   platforms: [linkedin, x]   # google is CAPTCHA-prone; add it if you want it
   x_home: false             # also sweep the signed-in home timeline
+  locations: []             # extra LinkedIn regions after your home one,
+                            # e.g. [European Union, Africa, APAC]
   window_hours: 24          # only postings this fresh are stored
   max_found: 30             # postings stored per search
   remote: false             # add LinkedIn's remote filter to the URL
