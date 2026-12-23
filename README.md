@@ -75,7 +75,8 @@ only what's left, best match first.
   by step; `/jobhunt` runs the loop
   unattended - queue matching jobs, tailor the CV per posting, fill the
   forms in your browser, review, submit and track - stopping only for what
-  the browser forces: logins, 2FA and CAPTCHAs.
+  needs you: logins, 2FA, CAPTCHAs, and the Send click on email
+  applications (the draft is opened in your mail app, ready to send).
 
 ## How it works
 
@@ -140,7 +141,7 @@ uv run onboard.py path/to/cv.pdf --location "Lagos, Nigeria"
 
 uv run run_daily.py        # fetch → score → Telegram digest → purge stale rows
 uv run score.py --rescore  # re-rank everything after editing your profile
-uv run python jobhunt.py --help  # the automated hunt (queue, start, advance, finish)
+uv run python jobhunt.py --help  # the automated hunt (queue, start, advance, compose, finish)
 ```
 
 `onboard.py` shows what it found and asks before saving. Re-running it keeps
@@ -189,6 +190,13 @@ person does it. `/jobhunt` submits each application itself, but only after
 its reviewer subagent passes it, and it still stops for logins, 2FA and
 CAPTCHAs. Both commands require the review to come from a separate agent
 spawned at review time - never the agent that prepared the application.
+
+Email applications end the same way in both commands: the agent drafts the
+mail the way the recruiter asked (recipient, CC, subject, attachments),
+opens it in your mail app with `jobhunt.py compose <run>` (Outlook on
+Windows, whatever handles `.eml` elsewhere) and hands it over - you check it
+and click Send yourself. Nothing is recorded as applied until you confirm
+it went out.
 
 Every agent entry point follows the [Agent Skills](https://agentskills.io)
 open standard: the canonical copies are in `.agents/skills/` (read by
@@ -240,7 +248,8 @@ each run keeps its artifacts under `applications/run-<id>/` (gitignored).
 6. In an agent session in the repo (OpenCode, Claude Code, ...), run
    `/jobhunt` or `/apply <job id, search or link>`. It queues matching jobs, tailors each
    CV, fills the forms and submits after a reviewer passes - stopping only
-   for logins, 2FA and CAPTCHAs.
+   for logins, 2FA, CAPTCHAs, and email drafts (opened in your mail app for
+   you to press Send).
 
 Personal files (`profile.yaml`, `config.local.yaml`,
 `agent_defaults.yaml`, `base_cv.yaml`, `.env`, `jobs.db`, `applications/`)
@@ -288,7 +297,7 @@ A few decisions worth calling out:
   retention live in YAML. Shared defaults (`config.yaml`) are committed;
   personal settings (`config.local.yaml`) are generated and deep-merged
   over them.
-- **Fast, deterministic tests.** 269 Python tests and 30 frontend tests
+- **Fast, deterministic tests.** 293 Python tests and 30 frontend tests
   run in under a minute with no network access: filters, scoring rules, the
   API/DB contract and migrations, CV onboarding, fetch progress, the full
   application pipeline and the main UI flows. Both suites run in GitHub
@@ -302,7 +311,7 @@ ingest.py             Fetch from every source, filter, store
 score.py              Score or re-score jobs against your profile
 run_daily.py          Daily pipeline: ingest → score → digest → purge
 onboard.py            CV → personal profile and settings (CLI)
-jobhunt.py            Automated hunt CLI: queue, start, advance, finish, park
+jobhunt.py            Automated hunt CLI: queue, start, advance, compose, finish, park
 job_ingest/           Sources, config loading, DB, dedupe, filters, gates, crawler
 job_match/            Embeddings, scoring rules, score storage
 job_profile/          CV reading and analysis, proposal → settings files
