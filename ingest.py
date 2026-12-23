@@ -28,6 +28,7 @@ from job_ingest.sources.englishjobs import fetch_englishjobs_jobs
 from job_ingest.sources.greenhouse import fetch_greenhouse_jobs
 from job_ingest.sources.hackernews import fetch_hackernews_jobs
 from job_ingest.sources.himalayas import fetch_himalayas_jobs
+from job_ingest.sources.hotnigerianjobs import fetch_hotnigerianjobs_jobs
 from job_ingest.sources.jobberman import fetch_jobberman_jobs
 from job_ingest.sources.myjobmag import fetch_myjobmag_jobs
 from job_ingest.sources.nordictechjobs import fetch_nordictechjobs_jobs
@@ -167,6 +168,8 @@ def main(argv: list[str] | None = None,
             db_path, **_crawler_source_kwargs(cfg, "jobberman")),
         "myjobmag": lambda: fetch_myjobmag_jobs(
             db_path, **_crawler_source_kwargs(cfg, "myjobmag")),
+        "hotnigerianjobs": lambda: fetch_hotnigerianjobs_jobs(
+            db_path, **_crawler_source_kwargs(cfg, "hotnigerianjobs")),
     }
 
     combos = list(itertools.product(cfg.search_terms, cfg.locations))
