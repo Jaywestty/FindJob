@@ -69,7 +69,7 @@ extra_sources:
   weworkremotely: {enabled: true}
   # Country-specific boards: off by default; onboard.py turns on the ones
   # for countries you search in (Sweden: nordictechjobs/englishjobs,
-  # Nigeria: jobberman/myjobmag).
+  # Nigeria: jobberman/myjobmag/hotnigerianjobs).
   nordictechjobs: {enabled: false}
   englishjobs: {enabled: false}
   arbeitnow: {enabled: true, max_pages: 5}
