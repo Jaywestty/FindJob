@@ -87,6 +87,7 @@ uv run python jobhunt.py start --job 2613      # create run, fetch JD, requireme
 uv run python jobhunt.py check-draft 4         # truthfulness guard on tailored_cv.yaml
 uv run python jobhunt.py advance 4             # run steps until the next handoff
 uv run python jobhunt.py advance 4 --decision approved
+uv run python jobhunt.py compose 4             # open the drafted email in your mail app
 uv run python jobhunt.py finish 4              # record a submitted application
 uv run python jobhunt.py needs-you --job 2613 --reason "email application"
 uv run python jobhunt.py status                # recent runs
@@ -118,8 +119,9 @@ is told the repo root, the run id and every rule it must follow.
 ## What is automatic and what is not
 
 Automatic: fetching, filtering, tailoring, ATS checking, cover letter,
-form filling, eligibility/age/salary/notice answers, consent boxes,
-submission, tracking.
+email drafting (recipient, subject and attachments as the recruiter asked),
+opening the draft in your mail app, form filling, eligibility/age/salary/
+notice answers, consent boxes, submission, tracking.
 
 Still human, because no agent can do it honestly:
 
@@ -127,9 +129,10 @@ Still human, because no agent can do it honestly:
   `applicant.email` from `agent_defaults.yaml`, but a password or code
   prompt parks the job.
 - **Unknown required questions** that are not in the pack or defaults.
-- **Email-only applications.** The mail is drafted (`email.eml`) but cannot
-  be sent without your mail credentials, so they are parked as
-  `[needs you]`.
+- **Email applications.** The mail is drafted the way the recruiter asked
+  and opened in your mail app (`jobhunt.py compose <run>`), but the final
+  Send is yours: check the draft and click it yourself. The run waits until
+  you confirm, then records the application.
 - **Cloudflare / CAPTCHA walls** - the agent tries the verify box once, then
   hands the tab to you to click it, and the run continues after you verify.
   It is parked only if the wall does not clear.
