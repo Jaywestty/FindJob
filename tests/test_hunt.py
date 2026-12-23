@@ -261,5 +261,42 @@ class TestFinishAndPark(unittest.TestCase):
         self.assertEqual(job["notes"], before)
 
 
+class TestCompose(unittest.TestCase):
+    def test_compose_opens_the_runs_email(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "run-1"
+            folder.mkdir(parents=True)
+            eml = folder / "email.eml"
+            eml.write_text("To: a@b.co\nSubject: s\n\nbody\n",
+                           encoding="utf-8")
+            client = FakeClient(runs=[{"id": 1, "job_id": 1,
+                                       "status": "waiting_for_user"}])
+            seen = []
+            result = hunt.compose_email(
+                client, 1, tmp, opener=lambda p: seen.append(p) or "opened")
+        self.assertEqual(seen, [eml])
+        self.assertEqual(result["eml"], str(eml))
+        self.assertEqual(result["how"], "opened")
+
+    def test_compose_prefers_the_run_data_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            eml = Path(tmp) / "custom.eml"
+            eml.write_text("x", encoding="utf-8")
+            client = FakeClient(runs=[{"id": 1, "job_id": 1,
+                                       "status": "waiting_for_user",
+                                       "data": {"email_eml": str(eml)}}])
+            seen = []
+            hunt.compose_email(client, 1, Path(tmp) / "applications",
+                               opener=lambda p: seen.append(p) or "ok")
+        self.assertEqual(seen, [eml])
+
+    def test_compose_without_a_draft_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = FakeClient(runs=[{"id": 1, "job_id": 1,
+                                       "status": "running"}])
+            with self.assertRaises(FileNotFoundError):
+                hunt.compose_email(client, 1, tmp, opener=lambda p: "x")
+
+
 if __name__ == "__main__":
     unittest.main()
