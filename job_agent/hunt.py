@@ -226,6 +226,32 @@ def finish_application(client: HuntClient, run_id: int,
     return advance_until(client, run_id)
 
 
+def compose_email(client: HuntClient, run_id: int,
+                  artifacts_root: str | Path, opener=None) -> dict[str, Any]:
+    """Open the run's drafted email in the person's mail app; never send it.
+
+    The draft already carries the recipient, subject and attachments, so this
+    is the handover point: the person checks the mail and presses Send
+    themselves, then approves the send handoff. ``opener`` is injected by
+    tests so the suite never launches a mail client.
+    """
+    from .apply.email import open_in_mail_app
+
+    run = client.run(run_id)
+    data = run.get("data") or {}
+    eml = Path(str(data.get("email_eml") or ""))
+    if not eml.is_file():
+        candidate = Path(artifacts_root) / f"run-{run_id}" / "email.eml"
+        if candidate.is_file():
+            eml = candidate
+    if not eml.is_file():
+        raise FileNotFoundError(
+            f"run {run_id} has no drafted email yet; advance it to "
+            "draft_email first")
+    how = open_in_mail_app(eml, opener=opener)
+    return {"run": run, "eml": str(eml), "how": how}
+
+
 def park_job(client: HuntClient, job_id: int,
              reason: str) -> dict[str, Any]:
     """Mark a job as needing the person, keeping any existing notes."""
