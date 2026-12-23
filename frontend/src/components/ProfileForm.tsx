@@ -16,6 +16,9 @@ export function familyLabel(id: string): string {
     qa: 'QA & testing',
     devops: 'DevOps & cloud',
     fullstack: 'Full-stack',
+    civil_structural: 'Civil / structural',
+    construction_pm: 'Construction & project management',
+    quantity_surveying: 'Quantity surveying',
   }
   return special[id] ?? titleCase(id.replace(/_/g, ' '))
 }
@@ -62,7 +65,7 @@ export function ProfileForm({
 
   const detectedFamilies = new Set((detected?.role_families ?? []).map(([f]) => f))
   const cvSkills = (detected?.skills ?? []).map(([s]) => s)
-  const sen = seniorityForYears(p.years_experience)
+  const sen = seniorityForYears(p.years_experience, p.role_families)
 
   const toggleFamily = (fam: string, on: boolean) => {
     setP((prev) => {
