@@ -15,6 +15,7 @@ Examples:
   uv run python jobhunt.py start --job 2613
   uv run python jobhunt.py check-draft 4
   uv run python jobhunt.py advance 4
+  uv run python jobhunt.py compose 4
   uv run python jobhunt.py finish 4
   uv run python jobhunt.py needs-you --job 2613 --reason "email application"
 """
@@ -204,6 +205,19 @@ def cmd_advance(args: argparse.Namespace, client: ApiClient) -> int:
     return 1 if run.get("status") == "failed" else 0
 
 
+def cmd_compose(args: argparse.Namespace, client: ApiClient) -> int:
+    """Open the drafted email in the mail app; the person still presses Send."""
+    result = hunt.compose_email(client, args.run, artifacts_root())
+    run = result["run"]
+    print(f"run={run.get('id')} status={run.get('status')} "
+          f"current={run.get('current_step')}")
+    print(f"draft={result['eml']}")
+    print(result["how"])
+    print("Send is yours to click: check the draft, press Send, then record "
+          f"it with `uv run python jobhunt.py finish {args.run}`.")
+    return 0
+
+
 def cmd_finish(args: argparse.Namespace, client: ApiClient) -> int:
     run = hunt.finish_application(client, args.run)
     print_run(run)
@@ -256,6 +270,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--decision", choices=["approved", "rejected"])
     a.add_argument("--max-steps", type=int, default=15)
     a.set_defaults(func=cmd_advance)
+
+    c = sub.add_parser("compose",
+                       help="open the drafted email in your mail app")
+    c.add_argument("run", type=int)
+    c.set_defaults(func=cmd_compose)
 
     f = sub.add_parser("finish", help="record a submitted application")
     f.add_argument("run", type=int)
