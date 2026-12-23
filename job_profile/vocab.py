@@ -8,14 +8,18 @@ own profile.yaml / config.local.yaml where it can be edited freely.
 - ROLE_FAMILIES: one entry per kind of job. ``detect`` phrases are counted
   in the CV to rank families; the winning families supply the profile's
   target_roles, the ingest filter's role keywords and the JobSpy search
-  terms.
+  terms. Optional ``boards`` options map a family to the categories /
+  slug keywords its regional boards should crawl (written to
+  config.local.yaml during onboarding).
 - SKILLS: canonical skill name -> extra spellings; matched whole-word.
 - COUNTRY_GROUPS: country -> broad area, used for remote-eligibility terms
   ("EMEA", "LATAM", ...) and for which regional job boards to enable.
 """
 from __future__ import annotations
 
-ROLE_FAMILIES: dict[str, dict[str, list[str]]] = {
+from typing import Any
+
+ROLE_FAMILIES: dict[str, dict[str, Any]] = {
     "backend": {
         "target_roles": ["Backend Engineer", "Backend Developer",
                          "Python Developer"],
@@ -145,6 +149,125 @@ ROLE_FAMILIES: dict[str, dict[str, list[str]]] = {
         "detect": ["product manager", "product owner", "roadmap",
                    "stakeholders", "user stories", "go-to-market"],
     },
+    "civil_structural": {
+        "target_roles": ["Civil Engineer", "Structural Engineer",
+                         "Site Engineer", "Resident Engineer",
+                         "Civil/Structural Engineer"],
+        "filter_keywords": ["civil", "civil engineer", "structural",
+                            "structural engineer", "site engineer",
+                            "resident engineer", "building engineer",
+                            "highway engineer", "geotechnical", "drainage",
+                            "foundation", "piling", "reinforced concrete",
+                            "steel structure", "road construction", "bridge",
+                            "water engineer"],
+        "search_terms": ["civil engineer", "structural engineer",
+                         "site engineer"],
+        "detect": ["civil engineer", "civil engineering",
+                   "structural engineer", "structural engineering",
+                   "structural analysis", "structural design",
+                   "structural drawings", "structural steel",
+                   "reinforced concrete", "steel structure",
+                   "steel structures", "concrete design",
+                   "concrete technology", "site supervision", "site engineer",
+                   "resident engineer", "autocad", "civil 3d", "staad",
+                   "etabs", "revit", "sap2000", "geotechnical",
+                   "soil mechanics", "foundation design", "piling",
+                   "drainage", "road construction", "highway", "earthworks",
+                   "bill of quantities", "boq", "boqs", "quantity surveying",
+                   "surveying", "total station", "site inspection",
+                   "construction supervision", "project supervision"],
+        "boards": {
+            "jobberman": {
+                "categories": ["building-architecture",
+                               "engineering-technology",
+                               "product-project-management",
+                               "quality-control-assurance"],
+            },
+            "myjobmag": {
+                "slug_keywords": ["civil", "structural", "engineer", "site",
+                                  "construction", "building", "drainage",
+                                  "road", "highway", "geotechnical", "water",
+                                  "piling", "concrete", "surveyor"],
+            },
+            "hotnigerianjobs": {
+                "slug_keywords": ["civil", "structural", "engineer", "site",
+                                  "construction", "building", "drainage",
+                                  "road", "highway", "geotechnical", "water",
+                                  "piling", "concrete", "surveyor"],
+            },
+        },
+    },
+    "construction_pm": {
+        "target_roles": ["Construction Project Manager",
+                         "Construction Manager", "Site Manager",
+                         "Site Supervisor", "Project Engineer"],
+        "filter_keywords": ["construction project", "construction manager",
+                            "construction engineer", "construction supervisor",
+                            "construction coordinator", "construction site",
+                            "site manager", "site supervisor", "site agent",
+                            "site engineer", "site management",
+                            "project engineer", "contracts manager"],
+        "search_terms": ["construction project manager",
+                         "construction manager", "site manager"],
+        "detect": ["construction project manager", "construction manager",
+                   "construction management", "construction project",
+                   "construction engineer", "site manager",
+                   "site supervisor", "site agent", "site supervision",
+                   "site coordination", "site engineer", "project engineer",
+                   "contract administration", "contracts management",
+                   "construction planning", "project planning",
+                   "cost control", "building construction",
+                   "project management"],
+        "boards": {
+            "jobberman": {
+                "categories": ["building-architecture",
+                               "product-project-management",
+                               "engineering-technology"],
+            },
+            "myjobmag": {
+                "slug_keywords": ["construction", "site", "building",
+                                  "contract", "project", "facility"],
+            },
+            "hotnigerianjobs": {
+                "slug_keywords": ["construction", "site", "building",
+                                  "contract", "project", "facility"],
+            },
+        },
+    },
+    "quantity_surveying": {
+        "target_roles": ["Quantity Surveyor", "Senior Quantity Surveyor",
+                         "Cost Engineer", "Cost Estimator"],
+        "filter_keywords": ["quantity surveyor", "quantity surveying",
+                            "quantity survey", "cost engineer",
+                            "cost estimator", "bill of quantities", "boq",
+                            "cost estimation", "cost planning",
+                            "contracts administrator"],
+        "search_terms": ["quantity surveyor", "cost engineer"],
+        "detect": ["quantity surveyor", "quantity surveying",
+                   "bill of quantities", "boq", "boqs", "cost estimation",
+                   "cost estimates", "cost planning", "cost control",
+                   "contract administration", "contracts administration",
+                   "tendering", "rate analysis", "measurement of works",
+                   "valuation", "estimating"],
+        "boards": {
+            "jobberman": {
+                "categories": ["building-architecture",
+                               "engineering-technology",
+                               "product-project-management",
+                               "quality-control-assurance"],
+            },
+            "myjobmag": {
+                "slug_keywords": ["quantity", "surveyor", "cost",
+                                  "estimator", "contract", "valuation",
+                                  "tender", "procurement"],
+            },
+            "hotnigerianjobs": {
+                "slug_keywords": ["quantity", "surveyor", "cost",
+                                  "estimator", "contract", "valuation",
+                                  "tender", "procurement"],
+            },
+        },
+    },
 }
 
 # canonical -> other spellings (all matched case-insensitively, whole-word)
@@ -186,6 +309,27 @@ SKILLS: dict[str, list[str]] = {
     "Records Management": ["filing system", "file management"],
     "Selenium": [], "Cypress": [], "Playwright": [], "Jest": [],
     "Pytest": [], "Figma": [], "Git": [], "Microservices": [],
+    # Civil / structural / construction
+    "AutoCAD": ["auto cad"], "Civil 3D": ["civil3d"],
+    "STAAD.Pro": ["staad pro", "staad"], "ETABS": [],
+    "Revit": ["autodesk revit"], "SAP2000": ["sap 2000"],
+    "Tekla": ["tekla structures"], "Prokon": [], "Navisworks": [],
+    "SketchUp": ["sketch up"], "Primavera P6": ["primavera"],
+    "Microsoft Project": ["ms project"],
+    "Structural Analysis": [], "Structural Design": [],
+    "Reinforced Concrete": ["concrete design", "concrete technology"],
+    "Steel Structures": ["steel structure", "structural steel"],
+    "Geotechnical Engineering": ["geotechnical", "soil mechanics"],
+    "Highway Engineering": ["road construction", "pavement design"],
+    "Quantity Surveying": ["bill of quantities", "bill of quantity", "boq",
+                           "boqs"],
+    "Cost Estimation": ["cost estimates", "cost estimation", "costing"],
+    "Site Supervision": ["site supervision", "site management",
+                         "construction supervision"],
+    "Surveying": ["land surveying", "topographic survey", "total station"],
+    "HSE": ["health and safety", "health, safety and environment",
+            "safety management"],
+    "Project Management": [],
 }
 
 # Area per country (lowercase names as JobSpy spells them).
@@ -227,7 +371,7 @@ AREA_WORLDWIDE_TERMS: dict[str, list[str]] = {
 
 # Country-specific job boards in job_ingest/sources, by country.
 REGIONAL_SOURCES: dict[str, list[str]] = {
-    "nigeria": ["jobberman", "myjobmag"],
+    "nigeria": ["jobberman", "myjobmag", "hotnigerianjobs"],
     "sweden": ["nordictechjobs", "englishjobs"],
 }
 
