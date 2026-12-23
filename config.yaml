@@ -163,3 +163,20 @@ remote_scope:
 retention_days: 3
 # Telegram digest: how many of the run's new jobs (by match %) to list.
 telegram_top_n: 10
+# /jobsearch discovery: boolean searches run in your own signed-in browser,
+# then the normal hunt applies to what was found. Roles come from
+# profile.yaml target_roles; everything below can be overridden in
+# config.local.yaml.
+jobsearch:
+  platforms: [linkedin, x]   # google is CAPTCHA-prone; add it if you want it
+  x_home: false             # also sweep the signed-in home timeline
+  window_hours: 24          # only postings this fresh are stored
+  max_found: 30             # postings stored per search
+  remote: false             # add LinkedIn's remote filter to the URL
+  boolean:
+    must_have: []           # e.g. [remote, lagos, nigeria]
+    exclude: []             # e.g. [intern, "senior staff"]
+  apply:
+    auto_apply: true
+    cap: 6                  # applications per /jobsearch run
+    easy_apply: false       # skip LinkedIn Easy Apply (account risk)

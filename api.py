@@ -239,12 +239,15 @@ class JobUpdate(BaseModel):
 
 
 class JobCreate(BaseModel):
-    """A job added directly from a link (used by /apply)."""
+    """A job added directly from a link (used by /apply and /jobsearch)."""
     url: str
     title: str | None = None
     company: str | None = None
     location: str | None = None
     description: str | None = None
+    # The posting date keeps the job inside the hunt queue's freshness
+    # window; without it the queue skips the job.
+    posted_date: str | None = None
 
 
 # --- Response models: they shape /openapi.json, which the web app's typed
@@ -633,7 +636,8 @@ def create_job(job: JobCreate) -> dict:
     if row is None:
         save_jobs([Job(url=url, title=job.title or "", company=job.company or "",
                        location=job.location or "",
-                       description=job.description or "", source="manual")],
+                       description=job.description or "",
+                       posted_date=job.posted_date, source="manual")],
                   db_path())
         with _db() as con:
             row = con.execute(select, (url,)).fetchone()
