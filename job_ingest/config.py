@@ -294,5 +294,5 @@ def load_config(path: str | Path, use_local: bool = True) -> Config:
         sections=_parse_sections(data, ["crawler", "nordictechjobs",
                                         "englishjobs", "jobberman",
                                         "myjobmag", "language_gate",
-                                        "remote_scope"]),
+                                        "remote_scope", "jobsearch"]),
     )
