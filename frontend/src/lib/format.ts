@@ -64,6 +64,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   himalayas: 'Himalayas',
   jobberman: 'Jobberman',
   myjobmag: 'MyJobMag',
+  hotnigerianjobs: 'HotNigerianJobs',
   jobicy: 'Jobicy',
   englishjobs: 'EnglishJobs',
   pythonorg: 'Python.org',
@@ -144,7 +145,16 @@ export function formatSalary(min: number | null, max: number | null): string | n
 
 /** Mirror of job_profile.generate.seniority_for_years, for the review
  *  screen's "titles you won't see" preview. The server is the authority. */
-export function seniorityForYears(years: number | null | undefined) {
+export const ARCHITECT_ROLE_FAMILIES = [
+  'civil_structural',
+  'construction_pm',
+  'quantity_surveying',
+]
+
+export function seniorityForYears(
+  years: number | null | undefined,
+  families: string[] = [],
+) {
   const y = years === null || years === undefined || Number.isNaN(years) ? 2 : years
   let exclude: string[]
   let interns: boolean
@@ -160,6 +170,11 @@ export function seniorityForYears(years: number | null | undefined) {
   } else {
     exclude = ['director', 'vp', 'chief']
     interns = true
+  }
+  // "architect" is a software seniority title only; engineering profiles
+  // can legitimately target Project Architect / Site Architect titles.
+  if (families.some((f) => ARCHITECT_ROLE_FAMILIES.includes(f))) {
+    exclude = exclude.filter((k) => k !== 'architect')
   }
   return { exclude, excludeInterns: interns, maxYears: Math.max(2, Math.round(y) + 3) }
 }
